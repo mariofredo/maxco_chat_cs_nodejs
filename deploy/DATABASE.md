@@ -98,7 +98,7 @@ Every message of every chat, oldest to newest by `created_at`, then `id`.
 |---|---|---|---|---|
 | `id` | `bigint` | no | auto increment | Message ID. Breaks ties between messages with the same second in `created_at`. |
 | `chat_id` | `bigint` | no | — | The chat, `list_chats.id`. |
-| `sender_type` | `enum('user','admin','system')` | no | — | `user` = sent by the member (mobile app); `admin` = sent by CS / Sales (CRM); `system` = automated message written by the server when it closes an idle Customer Support chat (`metadata` `{"type":"auto_close"}`). |
+| `sender_type` | `enum('user','admin','system')` | no | — | `user` = sent by the member (mobile app); `admin` = sent by CS / Sales (CRM); `system` = automated message written by the server: when it closes an idle Customer Support chat (`metadata` `{"type":"auto_close"}`), or when a member writes to Customer Support outside CS hours (`metadata` `{"type":"off_hours"}`). |
 | `sender_id` | `varchar(100)` | no | — | Member ID (when `user`), CRM ID (when `admin`), or `system`. |
 | `sender_name` | `varchar(100)` | yes | NULL | Sender's display name at sending time. |
 | `message` | `text` | yes | NULL | The text of a text message. |
@@ -227,6 +227,11 @@ chats and messages. The app uses the numbers directly, so keep the IDs exactly a
 | `max_waiting_minutes` | `120` | A `pending` or `active` chat whose last CS / Sales message is older than this many minutes, or that has no CS / Sales message yet, shows in the CRM's waiting list instead of its active list. |
 | `auto_close_minutes` | `10` | `0` = off. Above `0`: a Customer Support chat whose last message is from CS and is at least this many minutes old (and at most this + 60) is closed automatically with a `system` message. Read every minute, no restart needed. |
 | `auto_close_message` | `Hi {name}, since we haven't received …` | Text of that automated message; `{name}` = member name, `{minutes}` = `auto_close_minutes`. At most 255 characters. |
+| `off_hours_reply_enabled` | `0` | `1` = on, anything else = off. On: a member message in a Customer Support chat while CS is closed gets `off_hours_reply_message` as a `system` message, once per closed period per chat. Read on every message, no restart needed. |
+| `cs_open_time` | `08:00` | Customer Support opens, WIB (UTC+7), `HH:MM`. |
+| `cs_close_time` | `23:00` | Customer Support closes, WIB, `HH:MM`; must be later than `cs_open_time`. A closed period runs from an open day's close time to the next open day's open time (Friday 23:00 to Monday 08:00 is one). |
+| `cs_open_days` | `1,2,3,4,5` | Days CS is open, ISO weekdays (1 = Monday … 7 = Sunday), comma separated. Holidays are not known. A missing or invalid hours value switches the reply off (warning in the log). |
+| `off_hours_reply_message` | `Halo, terima kasih telah menghubungi Customer Support Maxco Futures. …` | Text of that automatic reply. It states the hours, so change it when the hours change. At most 255 characters; empty = off. |
 
 ---
 

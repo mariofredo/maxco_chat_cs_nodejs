@@ -196,7 +196,7 @@ The server closes a Customer Support chat by itself when it waits on the user: t
 1. stores an automated message and sends it as `new_message` to `chat_<id>`, with `sender_type: "system"`, `sender_id: "system"`, `sender_name: "Maxco Customer Support"`, `metadata: { "type": "auto_close" }`,
 2. sends `chat_closed` `{ chatId, chatData, reason: "auto_no_reply" }` to `chat_<id>`.
 
-- **Render every `sender_type: "system"`** message, whatever its `metadata.type` (`auto_close`, `off_hours`, or a type added later), in the conversation, in chat history and as `last_message` of a list row. If the CRM parses `sender_type` strictly (`user` / `admin` only), this must change before the backend is deployed.
+- **Render `sender_type: "system"`** messages (in the conversation, in chat history and as `last_message` of a list row). If the CRM parses `sender_type` strictly (`user` / `admin` only), this must change before the backend is deployed.
 - A `system` message is not a CS reply: it does not count for the Assigned / Waiting rules.
 - The chat moves to the Closed list.
 
@@ -206,24 +206,6 @@ Settings live in `list_chat_config` and apply without a restart:
 |---|---|
 | `auto_close_minutes` | minutes; `0` = off. Ships as `10` (on); set `0` until the app and CRM releases if they are not out yet. |
 | `auto_close_message` | text template, `{name}` = user name (or "there"), `{minutes}`. Max 255 characters. |
-
-#### Automatic reply outside Customer Support hours
-
-When a user writes to Customer Support while CS is closed, the server stores a second kind of automated message right after the user's message and sends it as `new_message` to `chat_<id>` (plus `user_<userId>` when the message was moved to a new ticket), with `sender_type: "system"`, `sender_id: "system"`, `sender_name: "Maxco Customer Support"`, `metadata: { "type": "off_hours" }`. It is sent once per closed period per chat (Friday 23.00 to Monday 08.00 is one period).
-
-- Render it like the automated close message. It is not a CS reply: the chat stays in **Waiting** (or Assigned) as before, and CS answers it in the next working hours. It shows as `last_message` of the row.
-- The ticket stays open; no other event is sent.
-- It ships switched off. The backend switches it on once the app and the CRM confirm they render every `system` message, whatever its `metadata.type`.
-
-Settings (`list_chat_config`, read on every user message, no restart):
-
-| Key | Value |
-|---|---|
-| `off_hours_reply_enabled` | `1` = on, anything else = off. Ships as `0`. |
-| `cs_open_time` | `08:00`: CS opens, WIB, `HH:MM`. |
-| `cs_close_time` | `23:00`: CS closes, WIB, `HH:MM`. |
-| `cs_open_days` | `1,2,3,4,5`: ISO weekdays, 1 = Monday. Holidays are not known. |
-| `off_hours_reply_message` | the reply text. It states the hours, so change it when the hours change. Max 255 characters. |
 
 ### 9.2 New ticket
 

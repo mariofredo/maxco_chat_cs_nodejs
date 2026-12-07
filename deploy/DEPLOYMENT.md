@@ -121,16 +121,16 @@ DRY_RUN=1 ./run-sql.sh    # shows what would run, changes nothing
   (`bind-address`, and the user allowed from `'%'`), which the app needs anyway.
 - **New, empty database:** runs every file in `sql/` in name order.
 - **Database that already has data** (an upgrade, or one that stopped halfway): checks which file
-  changes are already there, and runs only the missing files, then `11_dbchanges_202611161515.sql`,
-  `12_dbchanges_202611241200.sql` and `13_dbchanges_202612071000.sql` (safe to repeat). `07` is an empty placeholder and is skipped.
+  changes are already there, and runs only the missing files, then `11_dbchanges_202611161515.sql`
+  and `12_dbchanges_202611241200.sql` (safe to repeat). `07` is an empty placeholder and is skipped.
   Running the script again is safe.
 - **No backup by default.** While its unique index is missing, `11` merges duplicate inside sales chats
   (it deletes the extra chats after moving their messages), so back the database up first: your own
   backup, or `NO_BACKUP=0 ./run-sql.sh`, which dumps it to `../backup-maxco_chat_im-<time>.sql` before
   anything changes (`BACKUP_DIR` changes the folder).
 - **A file that is half applied** stops the script before anything changes.
-- It stops at the first file that fails, and ends with the table count (7) and the file 11, 12 and 13
-  checks (`1  1  RESTRICT  0`, `1  1  0` and `5`; `NO ACTION` in place of `RESTRICT` means the same and is
+- It stops at the first file that fails, and ends with the table count (7) and the file 11 and 12
+  checks (`1  1  RESTRICT  0` and `1  1  0`; `NO ACTION` in place of `RESTRICT` means the same and is
   fine).
 - `YES=1` skips the question. `./run-sql.sh sql/<file>.sql ...` runs exactly the files given, in that
   order.
@@ -155,7 +155,7 @@ With a `mysql` client on the machine, the same by hand (empty database):
 
 ```bash
 for f in sql/*.sql; do echo "== $f"; mysql -h <MYSQLHOST> -u <MYSQLUSER> -p < "$f" || break; done
-# the order comes from the file names: 01_schema, 02_migrations, 03..13_dbchanges
+# the order comes from the file names: 01_schema, 02_migrations, 03..12_dbchanges
 # `|| break` stops at the first file that fails, so the next ones never run on half-built tables
 ```
 
@@ -172,7 +172,7 @@ Important notes:
   client uses a different name, change it in `.env` **and in every `sql/` file** before the first run
   (`sed -i 's/maxco_chat_im/<NAME>/g' sql/*.sql`; on macOS `sed -i ''`). Changing only `01_schema.sql`
   makes `02_migrations.sql` fail with `ERROR 1049 (42000) ... Unknown database 'maxco_chat_im'`.
-- Except `11_dbchanges_202611161515.sql`, `12_dbchanges_202611241200.sql` and `13_dbchanges_202612071000.sql`, no file is **idempotent** — run them once against an empty database, in file-name order.
+- Except `11_dbchanges_202611161515.sql` and `12_dbchanges_202611241200.sql`, no file is **idempotent** — run them once against an empty database, in file-name order.
   For an **existing** database, request the incremental migration files (in the source repo: the
   `sql/dbchanges_*.sql` folder). `sql/dbchanges_202611161515.sql` (the same file as `11_dbchanges_202611161515.sql`) is required for
   databases that already run the app: it removes the duplicate inside sales chats (category 3) that
@@ -221,17 +221,6 @@ Important notes:
   and runs after 11 (`run-sql.sh` runs both). It deletes nothing and is safe to run more than once. By
   hand: `mysql -h <MYSQLHOST> -u <MYSQLUSER> -p < sql/12_dbchanges_202611241200.sql`; the last line it
   prints should read `1  1  0`.
-- `13_dbchanges_202612071000.sql` (source repo: `sql/dbchanges_202612071000.sql`) adds the Customer Support
-  hours (`cs_open_time` 08:00, `cs_close_time` 23:00, `cs_open_days` 1,2,3,4,5, WIB) and the automatic
-  reply a member gets when they write to Customer Support while it is closed (`off_hours_reply_message`,
-  once per closed period per chat). It **ships switched off** (`off_hours_reply_enabled = 0`) and is safe
-  to run more than once (it never overwrites a value already set). By hand:
-  `mysql -h <MYSQLHOST> -u <MYSQLUSER> -p < sql/13_dbchanges_202612071000.sql`; the last line it prints
-  should read `5`. Switch the reply on only after the app and the CRM show every `system` message,
-  whatever its `metadata.type`; no restart is needed:
-  ```sql
-  UPDATE list_chat_config SET config_value = '1' WHERE config_key = 'off_hours_reply_enabled';
-  ```
 - `01_schema.sql` already includes the **required seed** rows for `list_content_type` (id 1 = Text, 2 = File).
   Without them, messages fail to save (foreign key) and the CRM message list stays empty.
   `05_dbchanges_202610161456.sql` seeds chat category 3 (Inside Sales); without it the client app

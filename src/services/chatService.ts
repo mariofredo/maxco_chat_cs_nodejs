@@ -73,7 +73,7 @@ export async function fetchUserChats(
             created_at,
             content_type,
             metadata,
-            ROW_NUMBER() OVER (PARTITION BY chat_id ORDER BY created_at DESC, id DESC) AS rn
+            ROW_NUMBER() OVER (PARTITION BY chat_id ORDER BY created_at DESC) AS rn
         FROM list_messages
         WHERE chat_id IN (SELECT id FROM list_chats WHERE user_id = ?${categorySql}${activeSalesSql()})
     )

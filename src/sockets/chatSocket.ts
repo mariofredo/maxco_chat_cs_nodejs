@@ -1,6 +1,5 @@
 import { Server, Socket } from "socket.io";
 import * as chatService from "../services/chatService.js";
-import { sendOffHoursReply } from "../services/offHoursService.js";
 import { sendChatPush } from "../services/pushService.js";
 import { pushTitle } from "../utils/pushTitle.js";
 import { deliverSentMessage } from "./messageDelivery.js";
@@ -34,13 +33,6 @@ export function registerChatSocket(io: Server, socket: Socket) {
       // broadcast ke member (dan event tiket baru bila pesan dipindah dari
       // tiket yang sudah closed)
       deliverSentMessage(io, socket, newMessagePayload);
-
-      // Automatic reply when a customer writes to Customer Support outside
-      // CS hours (once per closed period). Not awaited: the customer's
-      // message and its push never wait for it, and a failure only logs.
-      void sendOffHoursReply(newMessagePayload).catch((err) =>
-        console.error("off-hours reply failed:", err)
-      );
 
       // Push notification ke device client — hanya pesan dari CRM/admin,
       // bukan balasan client sendiri. Fire-and-forget: push tidak boleh

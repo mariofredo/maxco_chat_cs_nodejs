@@ -196,11 +196,25 @@ When it closes a chat, the server:
 2. sends `chat_closed` `{ chatId, chatData, reason: "auto_no_reply" }` to `chat_<id>`,
 3. sends a push notification with the same text.
 
-Render `sender_type: 'system'` as the **Automated message** bubble (`metadata.type === 'auto_close'`). Never treat it as a message from the user. A `system` message also appears in chat history and as `last_message` of a chat.
+Render **every** `sender_type: 'system'` message as the **Automated message** bubble, whatever its `metadata.type` (`auto_close` here, `off_hours` below, or a type added later). Never treat it as a message from the user. A `system` message also appears in chat history and as `last_message` of a chat.
 
 `chat_closed.reason` is `"auto_no_reply"` (automated close) or `"agent"` (closed by CS). Both mean the ticket is closed: show "Ticket #… is closed" and keep the input enabled (section 9.2). A third value, `"sales_changed"`, only concerns Inside Sales chats (see "Inside Sales chat" below).
 
 The feature ships switched on (`auto_close_minutes = 10`). Release this app version before the backend runs migration 10, or the backend sets `auto_close_minutes = 0` until then.
+
+#### Automatic reply outside Customer Support hours
+
+When a user writes to Customer Support while CS is closed (Monday–Friday 08.00–23.00 WIB in the shipped settings), the server answers right after the user's message with a second kind of automated message. It is sent once per closed period per chat: Friday 23.00 to Monday 08.00 is one period, so a user who writes on Friday night and again on Saturday gets it once.
+
+```json
+{ "sender_type": "system", "sender_id": "system", "sender_name": "Maxco Customer Support",
+  "content_type": 1, "message": "Halo, terima kasih telah menghubungi Customer Support Maxco Futures. ...",
+  "metadata": { "type": "off_hours" }, "chat_id": 10, "...": "same fields as any new_message" }
+```
+
+- It goes to the same rooms as the user's message: `chat_<id>`, plus `user_<userId>` when the message was moved to a new ticket (9.2). A push notification titled "Customer Support" carries the same text.
+- The ticket stays open; nothing else happens. Draw it as the **Automated message** bubble, like the automated close message. It also appears in chat history and as `last_message`.
+- It ships switched off. The backend switches it on once this app version renders every `system` message, whatever its `metadata.type`.
 
 ### 9.2 New ticket
 

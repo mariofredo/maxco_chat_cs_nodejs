@@ -96,7 +96,7 @@ export async function fetchActiveChats(
             content_type,
             created_at,
             metadata,
-            ROW_NUMBER() OVER (PARTITION BY chat_id ORDER BY created_at DESC) AS rn
+            ROW_NUMBER() OVER (PARTITION BY chat_id ORDER BY created_at DESC, id DESC) AS rn
         FROM list_messages
         WHERE sender_type = 'admin'
     ),
@@ -109,7 +109,7 @@ export async function fetchActiveChats(
             lm.read_at,
             lm.metadata,
             lct.content_type_name,
-            ROW_NUMBER() OVER (PARTITION BY lm.chat_id ORDER BY lm.created_at DESC) AS rn
+            ROW_NUMBER() OVER (PARTITION BY lm.chat_id ORDER BY lm.created_at DESC, lm.id DESC) AS rn
         FROM list_messages lm
         JOIN list_content_type lct ON lm.content_type = lct.content_type_id
     )
@@ -168,7 +168,7 @@ export async function fetchPendingChats(
             content_type,
             metadata,
             created_at,
-            ROW_NUMBER() OVER (PARTITION BY chat_id ORDER BY created_at DESC) AS rn
+            ROW_NUMBER() OVER (PARTITION BY chat_id ORDER BY created_at DESC, id DESC) AS rn
         FROM list_messages
         WHERE sender_type = 'admin'
     ),
@@ -180,7 +180,7 @@ export async function fetchPendingChats(
             lct.content_type_name,
             lm.metadata,
             lm.created_at,
-            ROW_NUMBER() OVER (PARTITION BY lm.chat_id ORDER BY lm.created_at DESC) AS rn
+            ROW_NUMBER() OVER (PARTITION BY lm.chat_id ORDER BY lm.created_at DESC, lm.id DESC) AS rn
         FROM list_messages lm
         JOIN list_content_type lct ON lm.content_type = lct.content_type_id
     )
@@ -277,7 +277,7 @@ export async function fetchClosedChat(
             lct.content_type_name,
             lm.metadata,
             lm.created_at,
-            ROW_NUMBER() OVER (PARTITION BY lm.chat_id ORDER BY lm.created_at DESC) AS rn
+            ROW_NUMBER() OVER (PARTITION BY lm.chat_id ORDER BY lm.created_at DESC, lm.id DESC) AS rn
         FROM list_messages lm
         JOIN list_content_type lct ON lm.content_type = lct.content_type_id
     )
@@ -336,7 +336,7 @@ export async function fetchReferredChats(
             lm.sender_id,
             lm.sender_name,
             lm.read_at,
-            ROW_NUMBER() OVER (PARTITION BY lm.chat_id ORDER BY lm.created_at DESC) AS rn
+            ROW_NUMBER() OVER (PARTITION BY lm.chat_id ORDER BY lm.created_at DESC, lm.id DESC) AS rn
         FROM list_messages lm
         JOIN list_content_type lct ON lm.content_type = lct.content_type_id
     )
@@ -375,7 +375,7 @@ export async function fetchChatById(chatId: string) {
                 content_type,
                 metadata,
                 created_at,
-                ROW_NUMBER() OVER (PARTITION BY chat_id ORDER BY created_at DESC) AS rn
+                ROW_NUMBER() OVER (PARTITION BY chat_id ORDER BY created_at DESC, id DESC) AS rn
             FROM list_messages
         )
         SELECT lc.*, 
@@ -410,7 +410,7 @@ export async function assignedUserChatData(userId: string) {
                 chat_id,
                 message,
                 created_at,
-                ROW_NUMBER() OVER (PARTITION BY chat_id ORDER BY created_at DESC) AS rn
+                ROW_NUMBER() OVER (PARTITION BY chat_id ORDER BY created_at DESC, id DESC) AS rn
             FROM list_messages
             WHERE sender_type = 'admin'
         ),
@@ -419,7 +419,7 @@ export async function assignedUserChatData(userId: string) {
                 chat_id,
                 message,
                 created_at,
-                ROW_NUMBER() OVER (PARTITION BY chat_id ORDER BY created_at DESC) AS rn
+                ROW_NUMBER() OVER (PARTITION BY chat_id ORDER BY created_at DESC, id DESC) AS rn
             FROM list_messages
         )
         SELECT
@@ -455,7 +455,7 @@ export async function waitingUserChatData(userId: string) {
             chat_id,
             message,
             created_at,
-            ROW_NUMBER() OVER (PARTITION BY chat_id ORDER BY created_at DESC) AS rn
+            ROW_NUMBER() OVER (PARTITION BY chat_id ORDER BY created_at DESC, id DESC) AS rn
         FROM list_messages
         WHERE sender_type = 'admin'
     ),
@@ -464,7 +464,7 @@ export async function waitingUserChatData(userId: string) {
             chat_id,
             message,
             created_at,
-            ROW_NUMBER() OVER (PARTITION BY chat_id ORDER BY created_at DESC) AS rn
+            ROW_NUMBER() OVER (PARTITION BY chat_id ORDER BY created_at DESC, id DESC) AS rn
         FROM list_messages
     )
     SELECT

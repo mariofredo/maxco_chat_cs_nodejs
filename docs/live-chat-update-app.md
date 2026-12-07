@@ -10,6 +10,7 @@ What the mobile app has to build for the new Customer Support (CS) ticket flow, 
 
 - **Chats with Customer Support are one continuous conversation.** On the server, each CS chat is a ticket with a number (`chat_ticket`), and a ticket can be closed. The user never sees a list of tickets. The user sees one conversation, with "Ticket #… is closed" and "New ticket #… opened" lines inside it.
 - **Auto-close.** When CS has replied and the user stays silent for 10 minutes, the server closes the ticket and sends an **Automated message**. It is on by default once the backend runs migration 10 (see section 8).
+- **Automatic reply outside CS hours.** A user who writes to CS while it is closed (Mon–Fri 08.00–23.00 WIB) gets an **Automated message** with the hours (`metadata.type = "off_hours"`), once per closed period. It ships switched off; the backend turns it on once the app renders every `system` message, whatever its `metadata.type` (`docs/integration-guide-app.md` section 9.1).
 - **Several CS can answer one ticket.** Show the name of each CS reply from its own `sender_name`, not from the chat's PIC (`chat_data.admin_name`). Keep the typing indicator per CS: "Andi is typing…", "Andi and Budi are typing…" (`docs/integration-guide-app.md` section 4).
 - **The user can always write.** After a ticket is closed the input stays enabled. The next message opens a new ticket automatically; the app does not call anything extra.
 - **Files** are limited to 50 MB and to images, videos, PDF and Word (docx). The app checks this before sending and shows a clear message.
@@ -99,7 +100,7 @@ Merge the markers and the messages into one list and sort it by these keys, in t
 | "closed" marker (ticket `closed_at`, when not null) | `🔒 Ticket #<chat_ticket> is closed` |
 | `sender_type: "user"` | the user's bubble |
 | `sender_type: "admin"` | the CS bubble (`sender_name`) |
-| `sender_type: "system"` (`metadata.type = "auto_close"`) | **Automated message** bubble. Never treat it as the user's message. |
+| `sender_type: "system"` (any `metadata.type`: `"auto_close"`, `"off_hours"`, or one added later) | **Automated message** bubble. Never treat it as the user's message. |
 | `content_type: 2` | file bubble. URL: `<server>/<content_url>`; name in `metadata.fileName` |
 
 Under the last item, show `Send a message to open a new ticket.` only when `current.status === "closed"`.

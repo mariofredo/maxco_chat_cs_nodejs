@@ -63,7 +63,8 @@ cp .env.example .env && nano .env
 ./install.sh --with-db
 
 # 4. Check the whole deployment (app, database, API key) - see §7
-./check-endpoints.sh http://127.0.0.1:3000     # use APP_PORT from .env
+#    use APP_PORT and CHAT_API_KEY from .env (leave CHAT_API_KEY= out only when it is empty there)
+CHAT_API_KEY=<CHAT_API_KEY from .env> ./check-endpoints.sh http://127.0.0.1:3000
 ```
 
 `install.sh` ending with `Done. Status: healthy` means the image is loaded and the app answers

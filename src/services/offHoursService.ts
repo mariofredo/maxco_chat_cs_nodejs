@@ -4,30 +4,36 @@ import { getIO } from "../sockets/io.js";
 import { SYSTEM_SENDER_ID, SYSTEM_SENDER_NAME } from "../utils/autoClose.js";
 import {
   type CsHours,
+  OFF_HOURS_MESSAGE_KEYS,
   OFF_HOURS_METADATA_TYPE,
   closedPeriodStart,
   isOffHoursReplyEnabled,
   parseCsHours,
 } from "../utils/offHours.js";
 import { CS_PUSH_TITLE } from "../utils/pushTitle.js";
+import { REPLY_LANGUAGES, type ReplyLanguage, type ReplyTexts, pickReplyText } from "../utils/replyLanguage.js";
 import { getChatById } from "./chatService.js";
 import { sendChatPush } from "./pushService.js";
 
-export type OffHoursSettings = { hours: CsHours; message: string };
+/**
+ * `messages`: the reply per country code; `default` (used when even the
+ * English text is empty) is the English text, or the Indonesian one without it.
+ */
+export type OffHoursSettings = { hours: CsHours; messages: ReplyTexts };
 
 const CONFIG_KEYS = [
   "off_hours_reply_enabled",
   "cs_open_time",
   "cs_close_time",
   "cs_open_days",
-  "off_hours_reply_message",
-] as const;
+  ...Object.values(OFF_HOURS_MESSAGE_KEYS),
+];
 
 /**
  * The off-hours reply settings from list_chat_config, read on every call so a
  * change applies without a restart. Null when the reply is switched off, and
- * (with a warning) when the hours or the text are missing or invalid, or the
- * settings cannot be read.
+ * (with a warning) when the hours are missing or invalid, when both the
+ * English and the Indonesian text are empty, or the settings cannot be read.
  */
 export async function readOffHoursSettings(): Promise<OffHoursSettings | null> {
   let config: Record<string, string>;
@@ -53,12 +59,19 @@ export async function readOffHoursSettings(): Promise<OffHoursSettings | null> {
     );
     return null;
   }
-  const message = config.off_hours_reply_message;
-  if (!message || !message.trim()) {
-    console.warn("Off-hours reply is on but off_hours_reply_message is empty: no automatic reply.");
+  const messages: Partial<Record<ReplyLanguage, string>> = {};
+  for (const language of REPLY_LANGUAGES) {
+    const text = config[OFF_HOURS_MESSAGE_KEYS[language]];
+    if (text !== undefined) messages[language] = text;
+  }
+  const fallback = [messages.en_US, messages.id_ID].find((text) => text && text.trim());
+  if (!fallback) {
+    console.warn(
+      "Off-hours reply is on but off_hours_reply_message_en_us and off_hours_reply_message are empty: no automatic reply.",
+    );
     return null;
   }
-  return { hours, message };
+  return { hours, messages: { default: fallback, ...messages } };
 }
 
 /** The fields of a stored message (the `sendMessage` result) this reply needs. */
@@ -66,7 +79,11 @@ export type OffHoursTrigger = {
   chat_id: number | string;
   sender_type: string;
   previous_chat_id: number | null;
-  chat_data: { user_id: string; category_id?: number | string | null } | null;
+  chat_data: {
+    user_id: string;
+    category_id?: number | string | null;
+    user_country_code?: string | null;
+  } | null;
 };
 
 /**
@@ -90,6 +107,7 @@ export async function sendOffHoursReply(
 
   const chatId = Number(msg.chat_id);
   const metadata = { type: OFF_HOURS_METADATA_TYPE };
+  const { text } = pickReplyText(msg.chat_data?.user_country_code, settings.messages);
   let messageId: number;
 
   const conn = await pool.getConnection();
@@ -118,7 +136,7 @@ export async function sendOffHoursReply(
       `INSERT INTO list_messages
          (chat_id, sender_id, sender_type, sender_name, message, content_type, content_url, metadata, created_at)
        VALUES (?, ?, 'system', ?, ?, 1, NULL, ?, NOW())`,
-      [chatId, SYSTEM_SENDER_ID, SYSTEM_SENDER_NAME, settings.message, JSON.stringify(metadata)],
+      [chatId, SYSTEM_SENDER_ID, SYSTEM_SENDER_NAME, text, JSON.stringify(metadata)],
     );
     messageId = inserted.insertId;
     await conn.commit();
@@ -141,7 +159,7 @@ export async function sendOffHoursReply(
     sender_type: "system",
     sender_name: SYSTEM_SENDER_NAME,
     content_type: 1,
-    message: settings.message,
+    message: text,
     content_url: null,
     metadata,
     created_at: new Date(),
@@ -156,7 +174,7 @@ export async function sendOffHoursReply(
       userId: String(userId),
       chatId: String(chatId),
       title: CS_PUSH_TITLE,
-      body: settings.message,
+      body: text,
     });
   }
   return true;

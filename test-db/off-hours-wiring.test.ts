@@ -1,6 +1,6 @@
 // Drives the real send_message handler: a customer message outside CS hours
-// gets the automatic reply once. The five off-hours settings are saved before
-// and put back after.
+// gets the automatic reply once, in the language of the country code it
+// carries. The off-hours settings it changes are saved before and put back after.
 import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
 import type { RowDataPacket } from "mysql2";
@@ -26,7 +26,14 @@ const socket = {
 } as unknown as Socket;
 registerChatSocket(io, socket);
 
-const KEYS = ["off_hours_reply_enabled", "cs_open_time", "cs_close_time", "cs_open_days", "off_hours_reply_message"];
+const KEYS = [
+  "off_hours_reply_enabled",
+  "cs_open_time",
+  "cs_close_time",
+  "cs_open_days",
+  "off_hours_reply_message",
+  "off_hours_reply_message_en_us",
+];
 
 const offHoursCount = async (id: number) =>
   (await getMessages(id)).filter((m) => (m.metadata as { type?: string } | null)?.type === "off_hours").length;
@@ -46,6 +53,7 @@ describe("send_message triggers the off-hours reply", { skip: !hasDb && "MYSQLDA
   before(async () => {
     await cleanupTestChats();
     await runSqlFile("deploy/sql/13_dbchanges_202612071000.sql");
+    await runSqlFile("deploy/sql/14_dbchanges_202612081000.sql");
     const [rows] = await pool.query<RowDataPacket[]>(
       "SELECT config_key, config_value FROM list_chat_config WHERE config_key IN (?)",
       [KEYS],
@@ -59,6 +67,7 @@ describe("send_message triggers the off-hours reply", { skip: !hasDb && "MYSQLDA
       cs_close_time: "23:00",
       cs_open_days: String((todayWib % 7) + 1),
       off_hours_reply_message: "test off hours wiring",
+      off_hours_reply_message_en_us: "test off hours wiring en",
     };
     for (const [key, value] of Object.entries(values)) {
       await pool.query("UPDATE list_chat_config SET config_value = ? WHERE config_key = ?", [value, key]);
@@ -71,7 +80,7 @@ describe("send_message triggers the off-hours reply", { skip: !hasDb && "MYSQLDA
     await cleanupTestChats();
   });
 
-  test("first customer message gets the reply, the second does not", async (t) => {
+  test("first customer message gets the reply in its language, the second none", async (t) => {
     t.mock.method(console, "log", () => {});
     const id = await insertChat({ tag: "ohw", status: "active" });
     const send = (message: string) =>
@@ -82,6 +91,7 @@ describe("send_message triggers the off-hours reply", { skip: !hasDb && "MYSQLDA
         sender_name: "Test ohw",
         content_type: 1,
         message,
+        country_code: "id_ID",
       });
 
     await send("halo");
@@ -99,5 +109,20 @@ describe("send_message triggers the off-hours reply", { skip: !hasDb && "MYSQLDA
         ["user", "halo lagi"],
       ],
     );
+  });
+
+  test("a message without a country code gets the English reply", async (t) => {
+    t.mock.method(console, "log", () => {});
+    const id = await insertChat({ tag: "ohw-en", status: "active" });
+    await handlers.send_message!({
+      chat_id: id,
+      sender_id: "test-awc-ohw-en",
+      sender_type: "user",
+      sender_name: "Test ohw-en",
+      content_type: 1,
+      message: "hello",
+    });
+    assert.ok(await waitFor(async () => (await offHoursCount(id)) === 1), "reply stored");
+    assert.equal((await getMessages(id)).at(-1)!.message, "test off hours wiring en");
   });
 });

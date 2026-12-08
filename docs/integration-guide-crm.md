@@ -225,6 +225,19 @@ Settings (`list_chat_config`, read on every user message, no restart):
 | `cs_open_days` | `1,2,3,4,5`: ISO weekdays, 1 = Monday. Holidays are not known. |
 | `off_hours_reply_message` | the reply text. It states the hours, so change it when the hours change. Max 255 characters. |
 
+#### Language of the automated messages
+
+The app sends the user's country code with each message; the server keeps the latest on the chat as `chat_data.user_country_code` (`id_ID`, `en_US`, `zh_CN`, `zh_HK`, or `null` before the app sends it) and writes the automated close message and the off-hours reply in that language. No code: English. The CRM does not send anything new; it may show the code next to the user's name.
+
+| Code | Close message | Off-hours reply |
+|---|---|---|
+| `en_US`, and no code | `auto_close_message` | `off_hours_reply_message_en_us` |
+| `id_ID` | `auto_close_message_id_id` | `off_hours_reply_message` |
+| `zh_CN` | `auto_close_message_zh_cn` | `off_hours_reply_message_zh_cn` |
+| `zh_HK` | `auto_close_message_zh_hk` | `off_hours_reply_message_zh_hk` |
+
+An empty text falls back to the English one. The off-hours texts state the hours: change all four with them.
+
 ### 9.2 New ticket
 
 When a user writes to a closed Customer Support ticket, the server stores the message in that user's open ticket (a new `pending` chat with a new ticket number when there is none). The CRM sees it as:

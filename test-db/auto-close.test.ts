@@ -49,7 +49,7 @@ describe("auto-close of idle Customer Support chats", { skip: !hasDb && "MYSQLDA
     await insertMessage(id, "admin", "A1", 11);
     emitted.length = 0;
 
-    assert.equal(await closeIdleChat(id, 10, "Hi {name}, {minutes} min"), true);
+    assert.equal(await closeIdleChat(id, 10, { default: "Hi {name}, {minutes} min" }), true);
 
     assert.equal((await getChat(id)).status, "closed");
     const last = (await getMessages(id)).at(-1)!;
@@ -74,7 +74,7 @@ describe("auto-close of idle Customer Support chats", { skip: !hasDb && "MYSQLDA
   test("automated message is stamped with the close time", async () => {
     const id = await insertChat({ tag: "ac-stamp", status: "active" });
     await insertMessage(id, "admin", "A1", 11);
-    assert.equal(await closeIdleChat(id, 10, "x"), true);
+    assert.equal(await closeIdleChat(id, 10, { default: "x" }), true);
     const [rows] = await pool.query<RowDataPacket[]>(
       `SELECT c.closed_at, m.created_at FROM list_chats c
        JOIN list_messages m ON m.chat_id = c.id AND m.sender_type = 'system'
@@ -88,8 +88,8 @@ describe("auto-close of idle Customer Support chats", { skip: !hasDb && "MYSQLDA
   test("closeIdleChat twice stores one automated message", async () => {
     const id = await insertChat({ tag: "ac-twice", status: "active" });
     await insertMessage(id, "admin", "A1", 11);
-    assert.equal(await closeIdleChat(id, 10, "x"), true);
-    assert.equal(await closeIdleChat(id, 10, "x"), false);
+    assert.equal(await closeIdleChat(id, 10, { default: "x" }), true);
+    assert.equal(await closeIdleChat(id, 10, { default: "x" }), false);
     assert.equal((await getMessages(id)).filter((m) => m.sender_type === "system").length, 1);
   });
 
@@ -98,7 +98,7 @@ describe("auto-close of idle Customer Support chats", { skip: !hasDb && "MYSQLDA
     await insertMessage(id, "admin", "A1", 11);
     await insertMessage(id, "user", "test-awc-ac-replied", 0);
     emitted.length = 0;
-    assert.equal(await closeIdleChat(id, 10, "x"), false);
+    assert.equal(await closeIdleChat(id, 10, { default: "x" }), false);
     assert.equal((await getChat(id)).status, "active");
     assert.deepEqual(emitted, []);
   });

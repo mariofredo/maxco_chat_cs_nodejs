@@ -1,5 +1,6 @@
-// Only looks at the chats it creates. The five off-hours settings are saved
-// before and put back after.
+// Only looks at the chats it creates. The off-hours settings it changes are
+// saved before and put back after. The reply per country code: see
+// reply-language.test.ts.
 import { after, before, beforeEach, describe, test } from "node:test";
 import assert from "node:assert/strict";
 import type { RowDataPacket } from "mysql2";
@@ -19,7 +20,14 @@ after(() => pool.end());
 const { io, emitted } = fakeIO();
 setIO(io);
 
-const KEYS = ["off_hours_reply_enabled", "cs_open_time", "cs_close_time", "cs_open_days", "off_hours_reply_message"];
+const KEYS = [
+  "off_hours_reply_enabled",
+  "cs_open_time",
+  "cs_close_time",
+  "cs_open_days",
+  "off_hours_reply_message",
+  "off_hours_reply_message_en_us",
+];
 
 /**
  * CS open for one minute a day, about twelve hours away from now: closed now,
@@ -30,7 +38,7 @@ function closedNow(): OffHoursSettings {
   const openMinutes = (wibMinute + 720) % 1439;
   return {
     hours: { openMinutes, closeMinutes: openMinutes + 1, openDays: [1, 2, 3, 4, 5, 6, 7] },
-    message: "test off hours",
+    messages: { default: "test off hours" },
   };
 }
 
@@ -63,6 +71,7 @@ describe("automatic reply outside CS hours", { skip: !hasDb && "MYSQLDATABASE no
   before(async () => {
     await cleanupTestChats();
     await runSqlFile("deploy/sql/13_dbchanges_202612071000.sql");
+    await runSqlFile("deploy/sql/14_dbchanges_202612081000.sql");
     const [rows] = await pool.query<RowDataPacket[]>(
       "SELECT config_key, config_value FROM list_chat_config WHERE config_key IN (?)",
       [KEYS],
@@ -169,7 +178,7 @@ describe("automatic reply outside CS hours", { skip: !hasDb && "MYSQLDATABASE no
     const mondayNoon = new Date("2026-12-07T12:00:00+07:00");
 
     assert.equal(
-      await sendOffHoursReply(trigger(id, "oh-open"), { now: mondayNoon, settings: { hours: shipped, message: "x" } }),
+      await sendOffHoursReply(trigger(id, "oh-open"), { now: mondayNoon, settings: { hours: shipped, messages: { default: "x" } } }),
       false,
     );
     assert.equal(await sendOffHoursReply(trigger(id, "oh-open"), { settings: null }), false);
@@ -187,13 +196,12 @@ describe("automatic reply outside CS hours", { skip: !hasDb && "MYSQLDATABASE no
     assert.equal(await readOffHoursSettings(), null);
 
     await setConfig({ off_hours_reply_enabled: "1" });
-    assert.deepEqual(await readOffHoursSettings(), {
-      hours: { openMinutes: 480, closeMinutes: 1380, openDays: [1, 2, 3, 4, 5] },
-      message: DEFAULT_OFF_HOURS_MESSAGE,
-    });
+    const settings = await readOffHoursSettings();
+    assert.deepEqual(settings?.hours, { openMinutes: 480, closeMinutes: 1380, openDays: [1, 2, 3, 4, 5] });
+    assert.equal(settings?.messages.id_ID, DEFAULT_OFF_HOURS_MESSAGE);
   });
 
-  test("blank message turns the feature off", async (t) => {
+  test("blank English and Indonesian messages turn the feature off", async (t) => {
     const warn = t.mock.method(console, "warn", () => {});
     await setConfig({
       off_hours_reply_enabled: "1",
@@ -201,6 +209,7 @@ describe("automatic reply outside CS hours", { skip: !hasDb && "MYSQLDATABASE no
       cs_close_time: "23:00",
       cs_open_days: "1,2,3,4,5",
       off_hours_reply_message: "  ",
+      off_hours_reply_message_en_us: "",
     });
     assert.equal(await readOffHoursSettings(), null);
     assert.equal(warn.mock.callCount(), 1);

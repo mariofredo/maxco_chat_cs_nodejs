@@ -216,6 +216,19 @@ When a user writes to Customer Support while CS is closed (Monday–Friday 08.00
 - The ticket stays open; nothing else happens. Draw it as the **Automated message** bubble, like the automated close message. It also appears in chat history and as `last_message`.
 - It ships switched off. The backend switches it on once this app version renders every `system` message, whatever its `metadata.type`.
 
+#### Language of the automated messages
+
+Add the user's country code to every `send_message` the user sends, as `country_code`: `id_ID`, `en_US`, `zh_CN` or `zh_HK` (the app language).
+
+```json
+{ "chat_id": 10, "sender_id": "12345", "sender_type": "user", "sender_name": "Budi",
+  "content_type": 1, "message": "Halo", "country_code": "id_ID" }
+```
+
+- The server keeps the latest code on the chat (`chat_data.user_country_code`) and writes the automated close message and the off-hours reply of that chat in its language: `id_ID` Indonesian, `en_US` English, `zh_CN` Simplified Chinese, `zh_HK` Traditional Chinese.
+- No code, or any other value: English. A message without `country_code` keeps the code the chat already has, so after a language change send the new code with the next message.
+- Nothing else changes; the messages arrive as before (`sender_type: "system"`).
+
 ### 9.2 New ticket
 
 The server opens the new ticket. The app does not call anything extra:

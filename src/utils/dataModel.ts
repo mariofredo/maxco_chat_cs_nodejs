@@ -12,6 +12,8 @@ export type ChatDataInfo = {
   status: string;
   created_at: string;
   closed_at: string | null;
+  /** id_ID, en_US, zh_CN or zh_HK: the language of the automatic replies (null: English). */
+  user_country_code?: string | null;
 };
 
 export type SendMessageInput = {
@@ -25,6 +27,8 @@ export type SendMessageInput = {
   file_data?: string | null;
   content_url?: string | null;
   metadata?: any | null;
+  /** Customer messages: id_ID, en_US, zh_CN or zh_HK (anything else is ignored). */
+  country_code?: string | null;
 };
 
 export type CrmChatDataInfo = {

@@ -220,6 +220,8 @@ When a user writes to Customer Support while CS is closed (Monday–Friday 08.00
 
 #### Language of the automated messages
 
+Backend: image `maxco-chat-cs:1.1.4`, with SQL file 14 (`14_dbchanges_202612081000.sql`).
+
 Add the user's country code to every `send_message` the user sends, as `country_code`: `id_ID`, `en_US`, `zh_CN` or `zh_HK` (the app language).
 
 ```json

@@ -229,6 +229,8 @@ Settings (`list_chat_config`, read on every user message, no restart):
 
 #### Language of the automated messages
 
+Backend: image `maxco-chat-cs:1.1.4`, with SQL file 14 (`14_dbchanges_202612081000.sql`).
+
 The app sends the user's country code with each message; the server keeps the latest on the chat as `chat_data.user_country_code` (`id_ID`, `en_US`, `zh_CN`, `zh_HK`, or `null` before the app sends it) and writes the automated close message and the off-hours reply in that language. No code: English. The CRM does not send anything new; it may show the code next to the user's name.
 
 | Code | Close message | Off-hours reply |

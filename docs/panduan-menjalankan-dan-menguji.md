@@ -28,7 +28,7 @@ npm install
 
 ## 2. Siapkan database (DB kosong)
 
-Database dibuat oleh `deploy/sql/01_schema.sql` (`maxco_chat_im`). Jalankan semua file SQL sesuai urutan nama, dari `01` sampai `13`. Semua file bisa langsung dijalankan di MySQL 8.0 maupun MariaDB. `07_dbchanges_202610191417.sql` sengaja kosong; perubahannya (satu chat inside sales per user) dibuat oleh `11_dbchanges_202611161515.sql`, lalu `12_dbchanges_202611241200.sql` mempersempitnya menjadi satu chat inside sales yang AKTIF per user (chat yang sudah ditutup disimpan sebagai history). Kedua file aman dijalankan berulang kali. `13_dbchanges_202612071000.sql` menambah jam operasional Customer Support dan balasan otomatis di luar jam itu (dikirim dalam keadaan mati, `off_hours_reply_enabled = 0`); file ini juga aman dijalankan berulang kali.
+Database dibuat oleh `deploy/sql/01_schema.sql` (`maxco_chat_im`). Jalankan semua file SQL sesuai urutan nama, dari `01` sampai `14`. Semua file bisa langsung dijalankan di MySQL 8.0 maupun MariaDB. `07_dbchanges_202610191417.sql` sengaja kosong; perubahannya (satu chat inside sales per user) dibuat oleh `11_dbchanges_202611161515.sql`, lalu `12_dbchanges_202611241200.sql` mempersempitnya menjadi satu chat inside sales yang AKTIF per user (chat yang sudah ditutup disimpan sebagai history). Kedua file aman dijalankan berulang kali. `13_dbchanges_202612071000.sql` menambah jam operasional Customer Support dan balasan otomatis di luar jam itu (dikirim dalam keadaan mati, `off_hours_reply_enabled = 0`); file ini juga aman dijalankan berulang kali. `14_dbchanges_202612081000.sql` menambah kolom `list_chats.user_country_code` dan teks pesan otomatis per kode negara (`id_ID`, `en_US`, `zh_CN`, `zh_HK`; tanpa kode = bahasa Inggris); aman dijalankan berulang kali.
 
 ```bash
 MYSQL="/c/Program Files/MySQL/MySQL Server 8.0/bin/mysql.exe"
@@ -37,7 +37,7 @@ export MYSQL_PWD='<password root MySQL>'
 for f in deploy/sql/*.sql; do echo "== $f"; "$MYSQL" -u root < "$f" || break; done
 ```
 
-Baris terakhir yang dicetak `11_*.sql` harus `1  1  RESTRICT  0` (`NO ACTION` di posisi `RESTRICT` sama saja, tidak masalah), dan yang dicetak `12_*.sql` harus `1  1  0`.
+Baris terakhir yang dicetak `11_*.sql` harus `1  1  RESTRICT  0` (`NO ACTION` di posisi `RESTRICT` sama saja, tidak masalah), dan yang dicetak `12_*.sql` harus `1  1  0`, `13_*.sql` harus `5`, `14_*.sql` harus `1  6`.
 
 Cek hasilnya:
 ```bash

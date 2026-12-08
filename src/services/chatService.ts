@@ -6,6 +6,7 @@ import { validateUpload, writeChatFile } from "../utils/chatFileStorage.js";
 import type { SendMessageInput, ChatDataInfo } from "../utils/dataModel.js";
 import { assignWaitingChat } from "./crmChatService.js";
 import { getIO } from "../sockets/io.js";
+import { replyLanguageFor } from "../utils/replyLanguage.js";
 
 export async function fetchActiveChats() {
   const [rows] = await pool.query(
@@ -472,6 +473,19 @@ export async function sendMessage(input: SendMessageInput) {
     insertId = await insertMessageIfOpen({ ...row, chat_id });
     if (insertId === null) {
       throw new Error(`Could not store the message in chat ${chat_id}`);
+    }
+  }
+
+  // The customer's country code (id_ID, en_US, zh_CN, zh_HK) sets the
+  // language of the automatic replies in this chat. A missing or unknown code
+  // keeps the one already stored. The message is stored already: failing to
+  // keep the code (no column before dbchanges_202612081000) only logs.
+  const countryCode = sender_type === "user" ? replyLanguageFor(input.country_code) : null;
+  if (countryCode) {
+    try {
+      await pool.query("UPDATE list_chats SET user_country_code = ? WHERE id = ?", [countryCode, chat_id]);
+    } catch (err) {
+      console.warn(`Could not keep the country code of chat ${chat_id}; its automatic replies stay in English.`, err);
     }
   }
 

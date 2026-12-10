@@ -225,12 +225,14 @@ Important notes:
 - `13_dbchanges_202612071000.sql` (source repo: `sql/dbchanges_202612071000.sql`) adds the Customer Support
   hours (`cs_open_time` 08:00, `cs_close_time` 23:00, `cs_open_days` 1,2,3,4,5, WIB) and the automatic
   reply a member gets when they write to Customer Support while it is closed (`off_hours_reply_message`,
-  once per closed period per chat). It **ships switched off** (`off_hours_reply_enabled = 0`) and is safe
-  to run more than once (it never overwrites a value already set). By hand:
+  once per closed period per chat). It **ships switched on** (`off_hours_reply_enabled = 1`) and is safe
+  to run more than once (it never overwrites a value already set, so a database that already has the
+  switch keeps it). By hand:
   `mysql -h <MYSQLHOST> -u <MYSQLUSER> -p < sql/13_dbchanges_202612071000.sql`; the last line it prints
-  should read `5`. Switch the reply on only after the app and the CRM show every `system` message,
-  whatever its `metadata.type`; no restart is needed:
+  should read `5`. The app and the CRM must show every `system` message, whatever its `metadata.type`.
+  Check the switch, and turn the reply on where it reads `0` (off again with `'0'`); no restart is needed:
   ```sql
+  SELECT config_value FROM list_chat_config WHERE config_key = 'off_hours_reply_enabled';
   UPDATE list_chat_config SET config_value = '1' WHERE config_key = 'off_hours_reply_enabled';
   ```
 - `14_dbchanges_202612081000.sql` (source repo: `sql/dbchanges_202612081000.sql`) writes the automatic

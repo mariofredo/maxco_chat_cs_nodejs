@@ -20,7 +20,7 @@ What the CRM has to build for:
 - **Colleague typing.** CS in the same chat receive each other's `typing` (`senderType: "admin"`). Show it, for example "Budi (CS) is typing…", so two CS do not answer the same question, and always send `senderName` (`docs/integration-guide-crm.md` section 5).
 - **Closed tickets take no more CS replies.** Disable the input. The server rejects a reply with `send_message_error`.
 - **Auto-close.** When CS has replied and the user stays silent for 10 minutes, the server closes the ticket and stores an **automated message** (`sender_type: "system"`). It is on by default once migration 10 has run; it can be switched off (section 7).
-- **Automatic reply outside CS hours.** A user who writes to CS while it is closed (Mon–Fri 08.00–23.00 WIB) gets an automated message with the hours (`metadata.type = "off_hours"`), once per closed period. The chat stays in Waiting. It ships switched off (section 7).
+- **Automatic reply outside CS hours.** A user who writes to CS while it is closed (Mon–Fri 08.00–23.00 WIB) gets an automated message with the hours (`metadata.type = "off_hours"`), once per closed period. The chat stays in Waiting. It ships switched on (section 7).
 - **Automated messages in the user's language.** The app sends the user's country code; the server keeps it as `chat_data.user_country_code` (`id_ID`, `en_US`, `zh_CN`, `zh_HK`) and writes the automated messages in that language, English without a code. Nothing to send from the CRM (section 7).
 - **Files** are limited to 50 MB, and only images, videos, PDF and Word (docx) are accepted.
 - **Moving a client to another sales person** is a new REST call, `reassign_sales_chat` (section 11). Call it after every move, and once for every client with a sales person right after the release.
@@ -125,7 +125,7 @@ Settings live in `list_chat_config` and take effect within about a minute, witho
 |---|---|
 | `auto_close_minutes` | `10` after migration 10 (on); `0` = off. Set `0` until the app and CRM releases if they are not out yet. |
 | `auto_close_message` | Template text; `{name}` = user name, `{minutes}` = the setting. Max 255 characters. |
-| `off_hours_reply_enabled` | `0` (off) after migration 13; `1` = on. Read on every user message. Switched on once the app and CRM render every `system` message. |
+| `off_hours_reply_enabled` | `1` (on) after migration 13; anything else = off. Read on every user message. A database that already had the switch keeps its value. |
 | `cs_open_time` / `cs_close_time` / `cs_open_days` | `08:00` / `23:00` / `1,2,3,4,5` (WIB; ISO weekdays, 1 = Monday): CS hours for the automatic reply. |
 | `off_hours_reply_message` | The automatic reply text (Indonesian, `id_ID`); it states the hours, so change it with them. Max 255 characters. |
 | `auto_close_message_id_id` / `_zh_cn` / `_zh_hk` | The close message for those country codes (after migration 14); `auto_close_message` is English and the fallback. |

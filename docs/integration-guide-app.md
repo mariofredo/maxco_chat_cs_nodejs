@@ -216,7 +216,7 @@ When a user writes to Customer Support while CS is closed (Monday–Friday 08.00
 
 - It goes to the same rooms as the user's message: `chat_<id>`, plus `user_<userId>` when the message was moved to a new ticket (9.2). A push notification titled "Customer Support" carries the same text.
 - The ticket stays open; nothing else happens. Draw it as the **Automated message** bubble, like the automated close message. It also appears in chat history and as `last_message`.
-- It ships switched off. The backend switches it on once this app version renders every `system` message, whatever its `metadata.type`.
+- It ships switched on. Render every `system` message, whatever its `metadata.type`.
 
 #### Language of the automated messages
 

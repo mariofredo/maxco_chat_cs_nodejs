@@ -16,7 +16,7 @@ How the mobile app and the CRM implement the automatic messages the server write
 |---|---|
 | Mobile app | Draw automated messages (section 3.1), send `country_code` (3.2), handle the auto-close (3.3). |
 | CRM | Draw automated messages (section 4). Often nothing else, see the check at the start of section 4. |
-| Backend / ops | Settings and switching the off-hours reply on (section 5). |
+| Backend / ops | Settings, and switching the off-hours reply on where a database has it off (section 5). |
 
 ## 1. The automated messages
 
@@ -206,7 +206,7 @@ Settings live in `list_chat_config`. They are read on every message (the auto-cl
 | Key | Shipped value | Meaning |
 |---|---|---|
 | `auto_close_minutes` | `10` | Minutes of user silence after a CS reply; `0` = auto-close off. |
-| `off_hours_reply_enabled` | `0` | `1` = off-hours reply on. |
+| `off_hours_reply_enabled` | `1` | `1` = off-hours reply on, anything else = off. |
 | `cs_open_time` / `cs_close_time` | `08:00` / `23:00` | CS hours, WIB. |
 | `cs_open_days` | `1,2,3,4,5` | ISO weekdays (1 = Monday). Holidays are not known. |
 
@@ -223,7 +223,13 @@ The texts, at most 255 characters each:
 - An empty text falls back to English.
 - The off-hours texts state the hours, so change all four when the hours change.
 
-**Switching the off-hours reply on:** only after the app and the CRM releases that draw every `system` message are live:
+**Switching the off-hours reply on or off:** SQL file 13 adds the switch turned on, and never changes a switch that is already there. Check it with:
+
+```sql
+SELECT config_value FROM list_chat_config WHERE config_key = 'off_hours_reply_enabled';
+```
+
+Where it reads `0`, turn it on (and back off with `'0'`):
 
 ```sql
 UPDATE list_chat_config SET config_value = '1' WHERE config_key = 'off_hours_reply_enabled';
@@ -260,7 +266,6 @@ UPDATE list_chat_config SET config_value = '1' WHERE config_key = 'auto_close_mi
 ```sql
 UPDATE list_chat_config SET config_value = '10' WHERE config_key = 'auto_close_minutes';
 UPDATE list_chat_config SET config_value = '1,2,3,4,5' WHERE config_key = 'cs_open_days';
-UPDATE list_chat_config SET config_value = '0' WHERE config_key = 'off_hours_reply_enabled';
 ```
 
 `test.html` shows automated messages, but it cannot send `country_code`. Test the language part from the app.

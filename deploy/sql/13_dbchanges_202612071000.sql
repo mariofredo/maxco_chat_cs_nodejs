@@ -11,7 +11,7 @@
 --   1) adds five settings to list_chat_config. A customer who writes to Customer
 --      Support while it is closed gets off_hours_reply_message once per closed
 --      period (stored as a 'system' message, metadata {"type":"off_hours"}):
---        off_hours_reply_enabled - 0 (shipped OFF; 1 = on)
+--        off_hours_reply_enabled - 1 (on; anything else = off)
 --        cs_open_time            - 08:00 (WIB, HH:MM)
 --        cs_close_time           - 23:00 (WIB, HH:MM)
 --        cs_open_days            - 1,2,3,4,5 (ISO weekdays, 1 = Monday)
@@ -19,8 +19,10 @@
 --                                  when the hours change
 --   2) prints how many of the five exist (expected: 5).
 --
--- Switch it on only after the app and the CRM show every 'system' message,
--- whatever its metadata.type (read on every message, no restart needed):
+-- The app and the CRM must show every 'system' message, whatever its
+-- metadata.type. The switch is read on every message (no restart needed).
+-- A database that already has the switch keeps its value; to turn the reply
+-- on there (or off, with '0'):
 --   UPDATE list_chat_config SET config_value = '1'
 --   WHERE config_key = 'off_hours_reply_enabled';
 -- ============================================================================
@@ -30,7 +32,7 @@ SET NAMES utf8mb4;
 -- 1) Settings.
 INSERT IGNORE INTO `list_chat_config` (`config_key`, `config_value`, `description`)
 VALUES
-  ('off_hours_reply_enabled', '0',
+  ('off_hours_reply_enabled', '1',
    'Automatic reply to a customer who writes to Customer Support outside CS hours: 1 = on, anything else = off'),
   ('cs_open_time', '08:00',
    'Customer Support opens, WIB, HH:MM'),

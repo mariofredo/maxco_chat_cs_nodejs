@@ -215,13 +215,13 @@ When a user writes to Customer Support while CS is closed, the server stores a s
 
 - Render it like the automated close message. It is not a CS reply: the chat stays in **Waiting** (or Assigned) as before, and CS answers it in the next working hours. It shows as `last_message` of the row.
 - The ticket stays open; no other event is sent.
-- It ships switched off. The backend switches it on once the app and the CRM confirm they render every `system` message, whatever its `metadata.type`.
+- It ships switched on. Render every `system` message, whatever its `metadata.type`.
 
 Settings (`list_chat_config`, read on every user message, no restart):
 
 | Key | Value |
 |---|---|
-| `off_hours_reply_enabled` | `1` = on, anything else = off. Ships as `0`. |
+| `off_hours_reply_enabled` | `1` = on, anything else = off. Ships as `1`. |
 | `cs_open_time` | `08:00`: CS opens, WIB, `HH:MM`. |
 | `cs_close_time` | `23:00`: CS closes, WIB, `HH:MM`. |
 | `cs_open_days` | `1,2,3,4,5`: ISO weekdays, 1 = Monday. Holidays are not known. |

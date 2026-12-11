@@ -3,8 +3,8 @@
 -- Applies to: databases that ALREADY ran 01_schema.sql .. 14_dbchanges_*.sql
 -- (deploy/sql/15_dbchanges_202612111000.sql is the same change for new deployments).
 -- Idempotent: safe to run more than once. It deletes nothing, INSERT IGNORE
--- never overwrites a value already set (by the CRM or by SQL), and a text is
--- changed only while it still equals the shipped one.
+-- never overwrites a value already set (by the CRM or by SQL), and a text or a
+-- description is changed only while it still equals the shipped one.
 --
 -- What it does:
 --   1) adds seven settings to list_chat_config, one per weekday, written like
@@ -18,7 +18,11 @@
 --      placeholder {schedule}, which the server fills with the week's hours
 --      in the customer's language. Only a text that still equals the shipped
 --      one is changed, and a text edited by hand is left as it is,
---   3) prints the resulting state (expected: 7, 4).
+--   3) moves the descriptions of those four rows to match: where one says to
+--      change the text when the hours change, it explains {schedule} instead.
+--      Only a description that still equals the shipped one is changed, and
+--      only while its text has {schedule},
+--   4) prints the resulting state (expected: 7, 4).
 --
 -- Run it only when the image is maxco-chat-cs 1.1.5 or later: an older image
 -- would send the text with {schedule} as it stands.
@@ -71,7 +75,36 @@ SET `config_value` = '您好，感謝您聯絡 Maxco Futures 客戶服務。我�
 WHERE `config_key` = 'off_hours_reply_message_zh_hk'
   AND `config_value` = CAST('您好，感謝您聯絡 Maxco Futures 客戶服務。我們的服務時間為 08.00–23.00 WIB（星期一至星期五）。現在為非辦公時間，您的訊息將於下一個辦公時間獲得回覆。' AS BINARY);
 
--- 3) Result. Expected on a database at the shipped values: cs_hours_rows = 7,
+-- 3) The descriptions of those four rows follow their texts: the sentence that
+--    says to change the text when the hours change becomes the one that
+--    explains {schedule}. Only a description that still equals the shipped one
+--    (byte for byte), and only while its text has {schedule}: a text someone
+--    edited to state its own hours keeps the description that is still true.
+UPDATE `list_chat_config`
+SET `description` = 'Automatic reply to every customer message in a Customer Support chat outside CS hours. {schedule} is replaced by the CS hours (cs_hours_1 ... cs_hours_7); a text without it states its own hours'
+WHERE `config_key` = 'off_hours_reply_message'
+  AND `description` = CAST('Automatic reply to every customer message in a Customer Support chat outside CS hours. It states the hours: change it when the hours change' AS BINARY)
+  AND `config_value` LIKE '%{schedule}%';
+
+UPDATE `list_chat_config`
+SET `description` = 'Off-hours reply for country code en_US and for chats without a known code. {schedule} is replaced by the CS hours (cs_hours_1 ... cs_hours_7); a text without it states its own hours'
+WHERE `config_key` = 'off_hours_reply_message_en_us'
+  AND `description` = CAST('Off-hours reply for country code en_US and for chats without a known code. It states the hours: change it when the hours change' AS BINARY)
+  AND `config_value` LIKE '%{schedule}%';
+
+UPDATE `list_chat_config`
+SET `description` = 'Off-hours reply for country code zh_CN. {schedule} is replaced by the CS hours (cs_hours_1 ... cs_hours_7); a text without it states its own hours. Empty = off_hours_reply_message_en_us'
+WHERE `config_key` = 'off_hours_reply_message_zh_cn'
+  AND `description` = CAST('Off-hours reply for country code zh_CN. It states the hours: change it when the hours change. Empty = off_hours_reply_message_en_us' AS BINARY)
+  AND `config_value` LIKE '%{schedule}%';
+
+UPDATE `list_chat_config`
+SET `description` = 'Off-hours reply for country code zh_HK. {schedule} is replaced by the CS hours (cs_hours_1 ... cs_hours_7); a text without it states its own hours. Empty = off_hours_reply_message_en_us'
+WHERE `config_key` = 'off_hours_reply_message_zh_hk'
+  AND `description` = CAST('Off-hours reply for country code zh_HK. It states the hours: change it when the hours change. Empty = off_hours_reply_message_en_us' AS BINARY)
+  AND `config_value` LIKE '%{schedule}%';
+
+-- 4) Result. Expected on a database at the shipped values: cs_hours_rows = 7,
 --    schedule_texts = 4 (lower when a reply text was edited by hand).
 SELECT
   (SELECT COUNT(*) FROM list_chat_config

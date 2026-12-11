@@ -255,14 +255,16 @@ Important notes:
 - `15_dbchanges_202612111000.sql` (source repo: `sql/dbchanges_202612111000.sql`) lets the CRM set the
   Customer Support hours per weekday; it needs image `maxco-chat-cs:1.1.5` or later. It adds seven
   settings, `cs_hours_1` (Monday) to `cs_hours_7` (Sunday), each `HH:MM-HH:MM` (WIB) or `closed`, filled
-  from `cs_open_time`, `cs_close_time` and `cs_open_days`. The app reads these seven rows and no longer
-  reads the three old ones. It also puts the placeholder `{schedule}` in place of the fixed hours in the
-  four off-hours texts, and the app writes the week's hours there in the member's language. A text
-  edited by hand is left as it is and states its own hours: change it when the hours change. The file
-  deletes nothing, never overwrites a value already set (so hours saved from the CRM survive a second
-  run), and is safe to run more than once. By hand:
-  `mysql -h <MYSQLHOST> -u <MYSQLUSER> -p < sql/15_dbchanges_202612111000.sql`; the last line it prints
-  should read `7  4` (the second number is lower by one for each text edited by hand).
+  from `cs_open_time`, `cs_close_time` and `cs_open_days`; the app reads these seven rows, and those
+  three only while none of the seven exists. It also puts the placeholder `{schedule}` in place of the
+  fixed hours in the four off-hours texts, which the app fills with the week's hours in the member's
+  language, and rewrites the `description` of those four rows to explain it. A text edited by hand is
+  left as it is; without `{schedule}` it states its own hours and keeps its description: change it when
+  the hours change. The file deletes nothing, never overwrites a value someone set (so hours saved from
+  the CRM survive a second run, and so does a description edited by hand), and is safe to run more than
+  once. By hand: `mysql -h <MYSQLHOST> -u <MYSQLUSER> -p < sql/15_dbchanges_202612111000.sql`; the last
+  line it prints should read `7  4` (the second number counts the texts that contain `{schedule}`: it is
+  lower by one for each text edited by hand and for each text row that is missing).
 - `01_schema.sql` already includes the **required seed** rows for `list_content_type` (id 1 = Text, 2 = File).
   Without them, messages fail to save (foreign key) and the CRM message list stays empty.
   `05_dbchanges_202610161456.sql` seeds chat category 3 (Inside Sales); without it the client app

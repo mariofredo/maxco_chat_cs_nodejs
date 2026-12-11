@@ -36,6 +36,18 @@ const CONVERTED: Record<ReplyLanguage, string> = Object.fromEntries(
   }),
 ) as Record<ReplyLanguage, string>;
 
+// The description of each reply-text row: as files 13 and 14 seed it, and as file 15 leaves it.
+const OLD_SENTENCE = "It states the hours: change it when the hours change";
+const NEW_SENTENCE = "{schedule} is replaced by the CS hours (cs_hours_1 ... cs_hours_7); a text without it states its own hours";
+const description = (sentence: string): Record<ReplyLanguage, string> => ({
+  id_ID: `Automatic reply to every customer message in a Customer Support chat outside CS hours. ${sentence}`,
+  en_US: `Off-hours reply for country code en_US and for chats without a known code. ${sentence}`,
+  zh_CN: `Off-hours reply for country code zh_CN. ${sentence}. Empty = off_hours_reply_message_en_us`,
+  zh_HK: `Off-hours reply for country code zh_HK. ${sentence}. Empty = off_hours_reply_message_en_us`,
+});
+const OLD_DESCRIPTIONS = description(OLD_SENTENCE);
+const NEW_DESCRIPTIONS = description(NEW_SENTENCE);
+
 const WORK = "08:00-23:00";
 const SHUT = "closed";
 const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
@@ -49,6 +61,23 @@ async function setRows(values: Record<string, string>): Promise<void> {
     );
   }
 }
+
+/** A reply-text row with its text and description, as files 13 and 14 leave it unless the test says otherwise. */
+async function setText(language: ReplyLanguage, value: string, text: string = OLD_DESCRIPTIONS[language]): Promise<void> {
+  await pool.query(
+    `INSERT INTO list_chat_config (config_key, config_value, description) VALUES (?, ?, ?)
+     ON DUPLICATE KEY UPDATE config_value = VALUES(config_value), description = VALUES(description)`,
+    [OFF_HOURS_MESSAGE_KEYS[language], value, text],
+  );
+}
+
+/** The four descriptions as stored, by language. */
+async function storedDescriptions(): Promise<Record<string, string | null>> {
+  return Object.fromEntries((await readRows(TEXT_KEYS)).map((row) => [row.config_key, row.description]));
+}
+
+const expectedDescriptions = (byLanguage: Record<ReplyLanguage, string>): Record<string, string> =>
+  Object.fromEntries(REPLY_LANGUAGES.map((language) => [OFF_HOURS_MESSAGE_KEYS[language], byLanguage[language]]));
 
 const deleteRows = (keys: string[]) => pool.query("DELETE FROM list_chat_config WHERE config_key IN (?)", [keys]);
 
@@ -89,10 +118,10 @@ describe("migration 15: weekly CS hours and {schedule} reply texts", { skip: !ha
   });
   beforeEach(async () => {
     // Every test starts from a database at the shipped values: no weekly rows,
-    // the old hours rows, the four reply texts as files 13 and 14 left them.
+    // the old hours rows, the four reply texts and descriptions as files 13 and 14 left them.
     await deleteRows(CS_HOURS_KEYS);
     await setRows(legacy());
-    await setRows(Object.fromEntries(REPLY_LANGUAGES.map((l) => [OFF_HOURS_MESSAGE_KEYS[l], DEFAULT_OFF_HOURS_MESSAGES[l]])));
+    for (const language of REPLY_LANGUAGES) await setText(language, DEFAULT_OFF_HOURS_MESSAGES[language]);
   });
 
   for (const file of [MIGRATION_15, MIGRATION_15_HANDOVER]) {
@@ -112,6 +141,51 @@ describe("migration 15: weekly CS hours and {schedule} reply texts", { skip: !ha
           // And with the week the rows hold, the reply reads byte-identical to the shipped one.
           assert.equal(fillSchedule(stored, week, language), DEFAULT_OFF_HOURS_MESSAGES[language], language);
         }
+      });
+
+      test("the four descriptions move with the converted texts", async () => {
+        assert.deepEqual(await storedDescriptions(), expectedDescriptions(OLD_DESCRIPTIONS)); // the starting point
+        const last = await runSqlFile(file);
+        assert.equal(Number(last?.schedule_texts), 4); // the closing SELECT does not count descriptions
+        assert.deepEqual(await storedDescriptions(), expectedDescriptions(NEW_DESCRIPTIONS));
+        assert.ok(Object.values(NEW_DESCRIPTIONS).every((text) => text.length <= 255)); // the column is VARCHAR(255)
+      });
+
+      test("a second run leaves the descriptions as they are", async () => {
+        await runSqlFile(file);
+        const before = await readRows(TEXT_KEYS);
+        await runSqlFile(file);
+        assert.deepEqual(await readRows(TEXT_KEYS), before);
+        assert.deepEqual(await storedDescriptions(), expectedDescriptions(NEW_DESCRIPTIONS));
+      });
+
+      test("a description someone wrote is left alone when its text converts", async () => {
+        await setText("id_ID", DEFAULT_OFF_HOURS_MESSAGES.id_ID, "My note on this text");
+        // Same words, but not byte for byte: another letter case, and a trailing space.
+        await setText("en_US", DEFAULT_OFF_HOURS_MESSAGES.en_US, OLD_DESCRIPTIONS.en_US.replace("Off-hours", "off-hours"));
+        await setText("zh_CN", DEFAULT_OFF_HOURS_MESSAGES.zh_CN, `${OLD_DESCRIPTIONS.zh_CN} `);
+        await runSqlFile(file);
+
+        const stored = await storedDescriptions();
+        assert.equal(stored.off_hours_reply_message, "My note on this text");
+        assert.equal(stored.off_hours_reply_message_en_us, OLD_DESCRIPTIONS.en_US.replace("Off-hours", "off-hours"));
+        assert.equal(stored.off_hours_reply_message_zh_cn, `${OLD_DESCRIPTIONS.zh_CN} `);
+        assert.equal(stored.off_hours_reply_message_zh_hk, NEW_DESCRIPTIONS.zh_HK);
+        // The texts converted all the same.
+        assert.equal((await storedMap(TEXT_KEYS)).off_hours_reply_message, CONVERTED.id_ID);
+      });
+
+      test("an edited text that has no {schedule} keeps its description, one that has it gets the new one", async () => {
+        await setText("en_US", "My own text 08.00–23.00");
+        await setText("zh_HK", "My own text with {schedule}");
+        await runSqlFile(file);
+
+        const stored = await storedDescriptions();
+        assert.equal(stored.off_hours_reply_message_en_us, OLD_DESCRIPTIONS.en_US);
+        assert.equal(stored.off_hours_reply_message_zh_hk, NEW_DESCRIPTIONS.zh_HK);
+        assert.equal(stored.off_hours_reply_message, NEW_DESCRIPTIONS.id_ID);
+        assert.equal(stored.off_hours_reply_message_zh_cn, NEW_DESCRIPTIONS.zh_CN);
+        assert.equal((await storedMap(TEXT_KEYS)).off_hours_reply_message_zh_hk, "My own text with {schedule}"); // the text is not touched
       });
 
       test("each row gets its description, with the English weekday", async () => {

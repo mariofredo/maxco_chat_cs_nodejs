@@ -1,7 +1,7 @@
 -- ============================================================================
 -- dbchanges_202612071000.sql - Customer Support hours + automatic reply outside them
 -- Adds the settings of the automatic reply a customer gets when they write to
--- Customer Support while it is closed (once per closed period, per chat).
+-- Customer Support while it is closed (after every message they write).
 -- Applies to: databases that ALREADY ran 01_schema.sql .. 12_dbchanges_*.sql
 -- (deploy/sql/13_dbchanges_202612071000.sql is the same change for new deployments).
 -- Idempotent: safe to run more than once. INSERT IGNORE never overwrites a
@@ -41,7 +41,7 @@ VALUES
    'Days Customer Support is open, ISO weekdays: 1 = Monday ... 7 = Sunday'),
   ('off_hours_reply_message',
    'Halo, terima kasih telah menghubungi Customer Support Maxco Futures. Layanan kami tersedia 08.00–23.00 WIB (Senin–Jumat). Saat ini di luar jam operasional — pesan Anda akan dibalas pada jam kerja berikutnya.',
-   'Automatic reply, once per closed period, in a Customer Support chat. It states the hours: change it when the hours change');
+   'Automatic reply to every customer message in a Customer Support chat outside CS hours. It states the hours: change it when the hours change');
 
 -- 2) Result. Expected: off_hours_settings = 5.
 SELECT COUNT(*) AS off_hours_settings FROM list_chat_config

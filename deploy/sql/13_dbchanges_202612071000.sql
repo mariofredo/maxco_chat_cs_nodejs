@@ -9,8 +9,8 @@
 --
 -- What it does:
 --   1) adds five settings to list_chat_config. A customer who writes to Customer
---      Support while it is closed gets off_hours_reply_message once per closed
---      period (stored as a 'system' message, metadata {"type":"off_hours"}):
+--      Support while it is closed gets off_hours_reply_message after every
+--      message they write (stored as a 'system' message, metadata {"type":"off_hours"}):
 --        off_hours_reply_enabled - 1 (on; anything else = off)
 --        cs_open_time            - 08:00 (WIB, HH:MM)
 --        cs_close_time           - 23:00 (WIB, HH:MM)
@@ -42,7 +42,7 @@ VALUES
    'Days Customer Support is open, ISO weekdays: 1 = Monday ... 7 = Sunday'),
   ('off_hours_reply_message',
    'Halo, terima kasih telah menghubungi Customer Support Maxco Futures. Layanan kami tersedia 08.00–23.00 WIB (Senin–Jumat). Saat ini di luar jam operasional — pesan Anda akan dibalas pada jam kerja berikutnya.',
-   'Automatic reply, once per closed period, in a Customer Support chat. It states the hours: change it when the hours change');
+   'Automatic reply to every customer message in a Customer Support chat outside CS hours. It states the hours: change it when the hours change');
 
 -- 2) Result. Expected: off_hours_settings = 5.
 SELECT COUNT(*) AS off_hours_settings FROM list_chat_config

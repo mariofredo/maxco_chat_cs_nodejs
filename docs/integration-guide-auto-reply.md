@@ -23,7 +23,7 @@ How the mobile app and the CRM implement the automatic messages the server write
 | | Auto-close message | Off-hours reply |
 |---|---|---|
 | **When** | CS replied, then the user wrote nothing for `auto_close_minutes` (10). | A user writes to Customer Support while CS is closed (Mon–Fri 08.00–23.00 WIB). |
-| **How often** | Once, when the ticket closes. | Once per closed period per chat (Friday 23.00 to Monday 08.00 is one period). |
+| **How often** | Once, when the ticket closes. | After every user message while CS is closed. |
 | **Then** | The ticket is closed (`chat_closed`, reason `auto_no_reply`). | The ticket stays open; CS answers in working hours. |
 | **`metadata.type`** | `auto_close` | `off_hours` |
 | **Chats** | Customer Support (`category_id = 1`) only | Customer Support only |
@@ -247,7 +247,7 @@ UPDATE list_chat_config SET config_value = '<tomorrow: 1 = Monday ... 7 = Sunday
 ```
 
 1. From the app, with the language set to 繁體中文, send a message to Customer Support. Expected: right after it, an Automated message in Traditional Chinese.
-2. Send another message. Expected: no second reply.
+2. Send another message. Expected: another reply, in the same language.
 3. Use a user with another language, or an app build without `country_code`. Expected: Indonesian for `id_ID`, English without a code.
 4. In the CRM, check the same chat: the reply shows as an automated message, and the chat is still in Waiting.
 

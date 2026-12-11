@@ -231,9 +231,9 @@ chats and messages. The app uses the numbers directly, so keep the IDs exactly a
 | `auto_close_message_id_id` | `Halo {name}, karena kami belum menerima …` | The same message for `user_country_code` `id_ID`. Empty = `auto_close_message`. |
 | `auto_close_message_zh_cn` | `{name}，您好！由于我们在过去 …` | The same message for `zh_CN` (Simplified Chinese). Empty = `auto_close_message`. |
 | `auto_close_message_zh_hk` | `{name}，您好！由於我們在過去 …` | The same message for `zh_HK` (Traditional Chinese). Empty = `auto_close_message`. |
-| `off_hours_reply_enabled` | `1` | `1` = on, anything else = off. On: a member message in a Customer Support chat while CS is closed gets `off_hours_reply_message` as a `system` message, once per closed period per chat. Read on every message, no restart needed. |
+| `off_hours_reply_enabled` | `1` | `1` = on, anything else = off. On: every member message in a Customer Support chat while CS is closed gets `off_hours_reply_message` as a `system` message. Read on every message, no restart needed. |
 | `cs_open_time` | `08:00` | Customer Support opens, WIB (UTC+7), `HH:MM`. |
-| `cs_close_time` | `23:00` | Customer Support closes, WIB, `HH:MM`; must be later than `cs_open_time`. A closed period runs from an open day's close time to the next open day's open time (Friday 23:00 to Monday 08:00 is one). |
+| `cs_close_time` | `23:00` | Customer Support closes, WIB, `HH:MM`; must be later than `cs_open_time`. |
 | `cs_open_days` | `1,2,3,4,5` | Days CS is open, ISO weekdays (1 = Monday … 7 = Sunday), comma separated. Holidays are not known. A missing or invalid hours value switches the reply off (warning in the log). |
 | `off_hours_reply_message` | `Halo, terima kasih telah menghubungi Customer Support Maxco Futures. …` | Text of that automatic reply for `user_country_code` `id_ID` (Indonesian). It states the hours, so change it when the hours change. At most 255 characters. |
 | `off_hours_reply_message_en_us` | `Hello, thank you for contacting Maxco Futures Customer Support. …` | The same reply for `en_US` and for every chat without a known country code. Empty = `off_hours_reply_message`; both empty = off. |

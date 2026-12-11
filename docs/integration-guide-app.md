@@ -206,7 +206,7 @@ The feature ships switched on (`auto_close_minutes = 10`). Release this app vers
 
 Backend: image `maxco-chat-cs:1.1.4`, with SQL file 13 (`13_dbchanges_202612071000.sql`).
 
-When a user writes to Customer Support while CS is closed (Monday–Friday 08.00–23.00 WIB in the shipped settings), the server answers right after the user's message with a second kind of automated message. It is sent once per closed period per chat: Friday 23.00 to Monday 08.00 is one period, so a user who writes on Friday night and again on Saturday gets it once.
+When a user writes to Customer Support while CS is closed (Monday–Friday 08.00–23.00 WIB in the shipped settings), the server answers right after the user's message with a second kind of automated message. It is sent after every message the user writes while CS is closed, so a user who writes three times gets three of them.
 
 ```json
 { "sender_type": "system", "sender_id": "system", "sender_name": "Maxco Customer Support",

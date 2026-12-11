@@ -225,7 +225,7 @@ Important notes:
 - `13_dbchanges_202612071000.sql` (source repo: `sql/dbchanges_202612071000.sql`) adds the Customer Support
   hours (`cs_open_time` 08:00, `cs_close_time` 23:00, `cs_open_days` 1,2,3,4,5, WIB) and the automatic
   reply a member gets when they write to Customer Support while it is closed (`off_hours_reply_message`,
-  once per closed period per chat). It **ships switched on** (`off_hours_reply_enabled = 1`) and is safe
+  sent after every such message). It **ships switched on** (`off_hours_reply_enabled = 1`) and is safe
   to run more than once (it never overwrites a value already set, so a database that already has the
   switch keeps it). By hand:
   `mysql -h <MYSQLHOST> -u <MYSQLUSER> -p < sql/13_dbchanges_202612071000.sql`; the last line it prints

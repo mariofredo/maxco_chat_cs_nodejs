@@ -211,7 +211,7 @@ Settings live in `list_chat_config` and apply without a restart:
 
 Backend: image `maxco-chat-cs:1.1.4`, with SQL file 13 (`13_dbchanges_202612071000.sql`).
 
-When a user writes to Customer Support while CS is closed, the server stores a second kind of automated message right after the user's message and sends it as `new_message` to `chat_<id>` (plus `user_<userId>` when the message was moved to a new ticket), with `sender_type: "system"`, `sender_id: "system"`, `sender_name: "Maxco Customer Support"`, `metadata: { "type": "off_hours" }`. It is sent once per closed period per chat (Friday 23.00 to Monday 08.00 is one period).
+When a user writes to Customer Support while CS is closed, the server stores a second kind of automated message right after the user's message and sends it as `new_message` to `chat_<id>` (plus `user_<userId>` when the message was moved to a new ticket), with `sender_type: "system"`, `sender_id: "system"`, `sender_name: "Maxco Customer Support"`, `metadata: { "type": "off_hours" }`. It is sent after every message the user writes while CS is closed.
 
 - Render it like the automated close message. It is not a CS reply: the chat stays in **Waiting** (or Assigned) as before, and CS answers it in the next working hours. It shows as `last_message` of the row.
 - The ticket stays open; no other event is sent.

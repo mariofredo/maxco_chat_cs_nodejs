@@ -123,16 +123,16 @@ DRY_RUN=1 ./run-sql.sh    # shows what would run, changes nothing
 - **New, empty database:** runs every file in `sql/` in name order.
 - **Database that already has data** (an upgrade, or one that stopped halfway): checks which file
   changes are already there, and runs only the missing files, then `11_dbchanges_202611161515.sql`,
-  `12_dbchanges_202611241200.sql`, `13_dbchanges_202612071000.sql` and `14_dbchanges_202612081000.sql` (safe to repeat). `07` is an empty placeholder and is skipped.
+  `12_dbchanges_202611241200.sql`, `13_dbchanges_202612071000.sql`, `14_dbchanges_202612081000.sql` and `15_dbchanges_202612111000.sql` (safe to repeat). `07` is an empty placeholder and is skipped.
   Running the script again is safe.
 - **No backup by default.** While its unique index is missing, `11` merges duplicate inside sales chats
   (it deletes the extra chats after moving their messages), so back the database up first: your own
   backup, or `NO_BACKUP=0 ./run-sql.sh`, which dumps it to `../backup-maxco_chat_im-<time>.sql` before
   anything changes (`BACKUP_DIR` changes the folder).
 - **A file that is half applied** stops the script before anything changes.
-- It stops at the first file that fails, and ends with the table count (7) and the file 11, 12, 13 and 14
-  checks (`1  1  RESTRICT  0`, `1  1  0`, `5` and `1  6`; `NO ACTION` in place of `RESTRICT` means the same
-  and is fine).
+- It stops at the first file that fails, and ends with the table count (7) and the file 11, 12, 13, 14 and 15
+  checks (`1  1  RESTRICT  0`, `1  1  0`, `5`, `1  6` and `7  4`; `NO ACTION` in place of `RESTRICT` means the
+  same and is fine).
 - `YES=1` skips the question. `./run-sql.sh sql/<file>.sql ...` runs exactly the files given, in that
   order.
 - **Database user:** the files need `CREATE`, `ALTER`, `INDEX`, `REFERENCES`, `CREATE TEMPORARY TABLES`,
@@ -142,21 +142,27 @@ DRY_RUN=1 ./run-sql.sh    # shows what would run, changes nothing
 - **With `sudo`**, write the variables **after** `sudo`: `sudo NO_BACKUP=0 ./run-sql.sh`. Written
   before `sudo` (`NO_BACKUP=0 sudo ./run-sql.sh`), they are dropped.
 
-**Upgrade** (the database already has data): stop the app while the script runs. `11` (while its unique
-index is missing) merges duplicate inside sales chats, and `11` and `12` rebuild `list_chats` (writes to
-it wait until it is done); a running app could create a new duplicate or wait on that lock.
+**Upgrade** (the database already has data): load the new image and set `APP_IMAGE` in `.env` first
+(§10), because `docker compose up -d` below starts the app from it. Stop the app while the script runs.
+`11` (while its unique index is missing) merges duplicate inside sales chats, and `11` and `12` rebuild
+`list_chats` (writes to it wait until it is done); a running app could create a new duplicate or wait
+on that lock.
 
 ```bash
 docker compose stop app
 NO_BACKUP=0 ./run-sql.sh     # or take your own backup first and run ./run-sql.sh
-docker compose start app
+docker compose up -d         # starts the app from the image set in APP_IMAGE
 ```
+
+Use `up -d` and not `start app`: `start app` starts the existing container, with its old image again,
+while `up -d` creates it from the image set in `APP_IMAGE`. File 15 writes `{schedule}` into the reply
+texts, which only image `maxco-chat-cs:1.1.5` or later fills in.
 
 With a `mysql` client on the machine, the same by hand (empty database):
 
 ```bash
 for f in sql/*.sql; do echo "== $f"; mysql -h <MYSQLHOST> -u <MYSQLUSER> -p < "$f" || break; done
-# the order comes from the file names: 01_schema, 02_migrations, 03..14_dbchanges
+# the order comes from the file names: 01_schema, 02_migrations, 03..15_dbchanges
 # `|| break` stops at the first file that fails, so the next ones never run on half-built tables
 ```
 
@@ -173,7 +179,7 @@ Important notes:
   client uses a different name, change it in `.env` **and in every `sql/` file** before the first run
   (`sed -i 's/maxco_chat_im/<NAME>/g' sql/*.sql`; on macOS `sed -i ''`). Changing only `01_schema.sql`
   makes `02_migrations.sql` fail with `ERROR 1049 (42000) ... Unknown database 'maxco_chat_im'`.
-- Except `11_dbchanges_202611161515.sql`, `12_dbchanges_202611241200.sql`, `13_dbchanges_202612071000.sql` and `14_dbchanges_202612081000.sql`, no file is **idempotent** — run them once against an empty database, in file-name order.
+- Except `11_dbchanges_202611161515.sql`, `12_dbchanges_202611241200.sql`, `13_dbchanges_202612071000.sql`, `14_dbchanges_202612081000.sql` and `15_dbchanges_202612111000.sql`, no file is **idempotent** — run them once against an empty database, in file-name order.
   For an **existing** database, request the incremental migration files (in the source repo: the
   `sql/dbchanges_*.sql` folder). `sql/dbchanges_202611161515.sql` (the same file as `11_dbchanges_202611161515.sql`) is required for
   databases that already run the app: it removes the duplicate inside sales chats (category 3) that
@@ -245,7 +251,18 @@ Important notes:
   message), the close message is English and the off-hours reply Indonesian. It deletes nothing, never
   overwrites a value already set, and is safe to run more than once. By hand:
   `mysql -h <MYSQLHOST> -u <MYSQLUSER> -p < sql/14_dbchanges_202612081000.sql`; the last line it prints
-  should read `1  6`. The off-hours texts state the hours: change all four when the hours change.
+  should read `1  6`.
+- `15_dbchanges_202612111000.sql` (source repo: `sql/dbchanges_202612111000.sql`) lets the CRM set the
+  Customer Support hours per weekday; it needs image `maxco-chat-cs:1.1.5` or later. It adds seven
+  settings, `cs_hours_1` (Monday) to `cs_hours_7` (Sunday), each `HH:MM-HH:MM` (WIB) or `closed`, filled
+  from `cs_open_time`, `cs_close_time` and `cs_open_days`. The app reads these seven rows and no longer
+  reads the three old ones. It also puts the placeholder `{schedule}` in place of the fixed hours in the
+  four off-hours texts, and the app writes the week's hours there in the member's language. A text
+  edited by hand is left as it is and states its own hours: change it when the hours change. The file
+  deletes nothing, never overwrites a value already set (so hours saved from the CRM survive a second
+  run), and is safe to run more than once. By hand:
+  `mysql -h <MYSQLHOST> -u <MYSQLUSER> -p < sql/15_dbchanges_202612111000.sql`; the last line it prints
+  should read `7  4` (the second number is lower by one for each text edited by hand).
 - `01_schema.sql` already includes the **required seed** rows for `list_content_type` (id 1 = Text, 2 = File).
   Without them, messages fail to save (foreign key) and the CRM message list stays empty.
   `05_dbchanges_202610161456.sql` seeds chat category 3 (Inside Sales); without it the client app
@@ -427,7 +444,7 @@ docker buildx build --platform linux/amd64,linux/arm64 \
   then `docker compose up -d`. A few seconds of downtime; `restart: unless-stopped` brings the container back up.
   When the new package has new `sql/` files and the client runs their own MySQL, run them first with
   the app stopped (§5, **Upgrade**).
-- **Rollback**: set `APP_IMAGE` back to the previous tag (the old image stays on the server) then `docker compose up -d`.
+- **Rollback**: set `APP_IMAGE` back to the previous tag (the old image stays on the server) then `docker compose up -d`. Once file 15 has run, do not go back to an image older than 1.1.5: it ignores hours saved from the CRM and sends `{schedule}` in the off-hours reply as it stands.
 - **Logs**: stdout only (json-file driver, rotation 10 MB × 3 files). `docker compose logs -f app`.
 
 ---

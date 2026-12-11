@@ -222,10 +222,16 @@ Settings (`list_chat_config`, read on every user message, no restart):
 | Key | Value |
 |---|---|
 | `off_hours_reply_enabled` | `1` = on, anything else = off. Ships as `1`. |
-| `cs_open_time` | `08:00`: CS opens, WIB, `HH:MM`. |
-| `cs_close_time` | `23:00`: CS closes, WIB, `HH:MM`. |
-| `cs_open_days` | `1,2,3,4,5`: ISO weekdays, 1 = Monday. Holidays are not known. |
-| `off_hours_reply_message` | the reply text. It states the hours, so change it when the hours change. Max 255 characters. |
+| `cs_hours_1` | Monday, WIB: `HH:MM-HH:MM` (CS opens and closes) or `closed`. Ships as `08:00-23:00`. |
+| `cs_hours_2` | Tuesday, same format. Ships as `08:00-23:00`. |
+| `cs_hours_3` | Wednesday, same format. Ships as `08:00-23:00`. |
+| `cs_hours_4` | Thursday, same format. Ships as `08:00-23:00`. |
+| `cs_hours_5` | Friday, same format. Ships as `08:00-23:00`. |
+| `cs_hours_6` | Saturday, same format. Ships as `closed`. |
+| `cs_hours_7` | Sunday, same format. Ships as `closed`. |
+| `off_hours_reply_message` | the reply text. `{schedule}` in it is replaced by the hours above, in the language of the text, and a closed day is not named; a text without `{schedule}` is sent as it is and keeps its own fixed hours, so change it when the hours change. Max 255 characters. |
+
+The seven `cs_hours_*` rows are read together: all seven must exist and be valid, with at least one day open, otherwise no reply is sent (a warning in the server log). Holidays are not known. The CRM reads and saves them through the API, see the next subsection.
 
 #### CS hours from the CRM
 
@@ -307,7 +313,7 @@ The app sends the user's country code with each message; the server keeps the la
 | `zh_CN` | `auto_close_message_zh_cn` | `off_hours_reply_message_zh_cn` |
 | `zh_HK` | `auto_close_message_zh_hk` | `off_hours_reply_message_zh_hk` |
 
-An empty text falls back to the English one. The off-hours texts state the hours: change all four with them.
+An empty text falls back to the English one. In an off-hours text, `{schedule}` is replaced by the saved hours; a text without it keeps its own fixed hours, so change it with them.
 
 ### 9.2 New ticket
 

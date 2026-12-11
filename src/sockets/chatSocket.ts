@@ -35,8 +35,8 @@ export function registerChatSocket(io: Server, socket: Socket) {
       // tiket yang sudah closed)
       deliverSentMessage(io, socket, newMessagePayload);
 
-      // Automatic reply when a customer writes to Customer Support outside
-      // CS hours (once per closed period). Not awaited: the customer's
+      // Automatic reply to every message a customer writes to Customer
+      // Support outside CS hours. Not awaited: the customer's
       // message and its push never wait for it, and a failure only logs.
       void sendOffHoursReply(newMessagePayload).catch((err) =>
         console.error("off-hours reply failed:", err)

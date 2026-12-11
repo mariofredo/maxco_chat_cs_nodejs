@@ -2,7 +2,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   DEFAULT_OFF_HOURS_MESSAGE,
-  closedPeriodStart,
   isCsOpen,
   isOffHoursReplyEnabled,
   parseCsHours,
@@ -53,26 +52,12 @@ test("isCsOpen around the edges", () => {
   assert.equal(isCsOpen(DEFAULT, wib("2026-12-13T12:00")), false); // Sunday
 });
 
-test("closedPeriodStart gives the latest close time", () => {
-  const cases: Array<[string, string | null]> = [
-    ["2026-12-08T02:00", "2026-12-07T23:00"], // Tue night: Mon 23:00
-    ["2026-12-12T10:00", "2026-12-11T23:00"], // Sat: Fri 23:00
-    ["2026-12-14T07:59", "2026-12-11T23:00"], // Mon before opening: Fri 23:00
-    ["2026-12-08T23:30", "2026-12-08T23:00"], // Tue after closing: Tue 23:00
-    ["2026-12-07T12:00", null], // open
-  ];
-  for (const [at, start] of cases) {
-    assert.deepEqual(closedPeriodStart(DEFAULT, wib(at)), start === null ? null : wib(start), at);
-  }
-});
-
 test("results do not depend on the process time zone", () => {
   const saved = process.env.TZ;
   try {
     for (const tz of ["UTC", "America/New_York", "Asia/Jakarta"]) {
       process.env.TZ = tz;
       assert.equal(isCsOpen(DEFAULT, wib("2026-12-07T07:59")), false, tz);
-      assert.deepEqual(closedPeriodStart(DEFAULT, wib("2026-12-14T07:59")), wib("2026-12-11T23:00"), tz);
     }
   } finally {
     if (saved === undefined) delete process.env.TZ;

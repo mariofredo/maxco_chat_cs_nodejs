@@ -1,5 +1,5 @@
 // Drives the real send_message handler: a customer message outside CS hours
-// gets the automatic reply once, in the language of the country code it
+// gets the automatic reply, in the language of the country code it
 // carries. The off-hours settings it changes are saved before and put back after.
 import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
@@ -80,7 +80,7 @@ describe("send_message triggers the off-hours reply", { skip: !hasDb && "MYSQLDA
     await cleanupTestChats();
   });
 
-  test("first customer message gets the reply in its language, the second none", async (t) => {
+  test("every customer message gets the reply in its language", async (t) => {
     t.mock.method(console, "log", () => {});
     const id = await insertChat({ tag: "ohw", status: "active" });
     const send = (message: string) =>
@@ -98,7 +98,7 @@ describe("send_message triggers the off-hours reply", { skip: !hasDb && "MYSQLDA
     assert.ok(await waitFor(async () => (await offHoursCount(id)) === 1), "reply stored after the first message");
 
     await send("halo lagi");
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    assert.ok(await waitFor(async () => (await offHoursCount(id)) === 2), "second message gets its own reply");
 
     const messages = await getMessages(id);
     assert.deepEqual(
@@ -107,6 +107,7 @@ describe("send_message triggers the off-hours reply", { skip: !hasDb && "MYSQLDA
         ["user", "halo"],
         ["system", "test off hours wiring"],
         ["user", "halo lagi"],
+        ["system", "test off hours wiring"],
       ],
     );
   });

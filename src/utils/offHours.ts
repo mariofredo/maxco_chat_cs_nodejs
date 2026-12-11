@@ -29,7 +29,6 @@ export const DEFAULT_OFF_HOURS_MESSAGES: Record<ReplyLanguage, string> = {
 export type CsHours = { openMinutes: number; closeMinutes: number; openDays: number[] };
 
 const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 function parseTime(raw: unknown): number | null {
   if (typeof raw !== "string") return null;
@@ -78,21 +77,4 @@ export function isCsOpen(hours: CsHours, at: Date): boolean {
   if (!hours.openDays.includes(isoWeekday(shifted))) return false;
   const minutes = shifted.getUTCHours() * 60 + shifted.getUTCMinutes();
   return minutes >= hours.openMinutes && minutes < hours.closeMinutes;
-}
-
-/**
- * Start of the closed period `at` falls in: the latest close time of an
- * operating day at or before `at`. Null while CS is open.
- */
-export function closedPeriodStart(hours: CsHours, at: Date): Date | null {
-  if (isCsOpen(hours, at)) return null;
-  const shifted = new Date(at.getTime() + WIB_OFFSET_MS);
-  const wibMidnight = Date.UTC(shifted.getUTCFullYear(), shifted.getUTCMonth(), shifted.getUTCDate());
-  for (let back = 0; back <= 7; back++) {
-    const dayMidnight = wibMidnight - back * DAY_MS;
-    if (!hours.openDays.includes(isoWeekday(new Date(dayMidnight)))) continue;
-    const closeInstant = dayMidnight + hours.closeMinutes * 60 * 1000 - WIB_OFFSET_MS;
-    if (closeInstant <= at.getTime()) return new Date(closeInstant);
-  }
-  return null;
 }

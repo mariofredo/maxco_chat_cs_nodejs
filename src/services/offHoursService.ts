@@ -6,7 +6,7 @@ import {
   type CsHours,
   OFF_HOURS_MESSAGE_KEYS,
   OFF_HOURS_METADATA_TYPE,
-  closedPeriodStart,
+  isCsOpen,
   isOffHoursReplyEnabled,
   parseCsHours,
 } from "../utils/offHours.js";
@@ -89,9 +89,8 @@ export type OffHoursTrigger = {
 /**
  * Answers a customer message in a Customer Support chat while CS is closed:
  * stores the automatic reply as a `system` message, sends it to the rooms the
- * customer's message went to and pushes it. Once per closed period per chat:
- * the check and the insert run under a lock on the chat row, so two messages
- * arriving together store one reply. True only when a reply was stored and sent.
+ * customer's message went to and pushes it. Every customer message gets its
+ * own reply. True only when a reply was stored and sent.
  */
 export async function sendOffHoursReply(
   msg: OffHoursTrigger,
@@ -102,50 +101,20 @@ export async function sendOffHoursReply(
   const settings = opts.settings === undefined ? await readOffHoursSettings() : opts.settings;
   if (!settings) return false;
 
-  const periodStart = closedPeriodStart(settings.hours, opts.now ?? new Date());
-  if (!periodStart) return false;
+  if (isCsOpen(settings.hours, opts.now ?? new Date())) return false;
 
   const chatId = Number(msg.chat_id);
   const metadata = { type: OFF_HOURS_METADATA_TYPE };
   const { text } = pickReplyText(msg.chat_data?.user_country_code, settings.messages);
-  let messageId: number;
 
-  const conn = await pool.getConnection();
-  try {
-    await conn.beginTransaction();
-    // Lock first: the plain read below then sees a reply committed by a call
-    // that held the lock before this one.
-    const [locked] = await conn.query<RowDataPacket[]>("SELECT id FROM list_chats WHERE id = ? FOR UPDATE", [chatId]);
-    if (locked.length === 0) {
-      await conn.rollback();
-      return false;
-    }
-    const [replied] = await conn.query<RowDataPacket[]>(
-      `SELECT 1 FROM list_messages
-       WHERE chat_id = ? AND sender_type = 'system'
-         AND JSON_UNQUOTE(JSON_EXTRACT(metadata, '$.type')) = ?
-         AND created_at >= ?
-       LIMIT 1`,
-      [chatId, OFF_HOURS_METADATA_TYPE, periodStart],
-    );
-    if (replied.length > 0) {
-      await conn.rollback();
-      return false;
-    }
-    const [inserted] = await conn.query<ResultSetHeader>(
-      `INSERT INTO list_messages
-         (chat_id, sender_id, sender_type, sender_name, message, content_type, content_url, metadata, created_at)
-       VALUES (?, ?, 'system', ?, ?, 1, NULL, ?, NOW())`,
-      [chatId, SYSTEM_SENDER_ID, SYSTEM_SENDER_NAME, text, JSON.stringify(metadata)],
-    );
-    messageId = inserted.insertId;
-    await conn.commit();
-  } catch (err) {
-    await conn.rollback();
-    throw err;
-  } finally {
-    conn.release();
-  }
+  // The customer's message is stored already, so the chat exists.
+  const [inserted] = await pool.query<ResultSetHeader>(
+    `INSERT INTO list_messages
+       (chat_id, sender_id, sender_type, sender_name, message, content_type, content_url, metadata, created_at)
+     VALUES (?, ?, 'system', ?, ?, 1, NULL, ?, NOW())`,
+    [chatId, SYSTEM_SENDER_ID, SYSTEM_SENDER_NAME, text, JSON.stringify(metadata)],
+  );
+  const messageId = inserted.insertId;
 
   const chatData = await getChatById(String(chatId));
   const userId = chatData?.user_id ?? msg.chat_data?.user_id;

@@ -31,7 +31,7 @@ const KEYS = [
 
 /**
  * CS open for one minute a day, about twelve hours away from now: closed now,
- * and the closed period started less than a day ago, whenever the suite runs.
+ * whenever the suite runs.
  */
 function closedNow(): OffHoursSettings {
   const wibMinute = Math.floor(Date.now() / 60000 + 7 * 60) % 1440;
@@ -106,36 +106,23 @@ describe("automatic reply outside CS hours", { skip: !hasDb && "MYSQLDATABASE no
     assert.deepEqual(emitted[0]!.payload.metadata, { type: "off_hours" });
   });
 
-  test("second message in the same period gets no reply", async () => {
-    const id = await insertChat({ tag: "oh-twice" });
+  test("every customer message in a closed period gets a reply", async () => {
+    const id = await insertChat({ tag: "oh-every" });
     const settings = closedNow();
-    assert.equal(await sendOffHoursReply(trigger(id, "oh-twice"), { settings }), true);
-    assert.equal(await sendOffHoursReply(trigger(id, "oh-twice"), { settings }), false);
-    assert.equal((await offHoursMessages(id)).length, 1);
-  });
-
-  test("a reply from an earlier period does not count", async () => {
-    const id = await insertChat({ tag: "oh-earlier", minutesAgo: 2000 });
-    await pool.query(
-      `INSERT INTO list_messages
-         (chat_id, sender_type, sender_id, sender_name, message, content_type, metadata, created_at)
-       VALUES (?, 'system', 'system', 'Maxco Customer Support', 'old', 1, JSON_OBJECT('type', 'off_hours'),
-               NOW() - INTERVAL 1500 MINUTE)`,
-      [id],
-    );
-    assert.equal(await sendOffHoursReply(trigger(id, "oh-earlier"), { settings: closedNow() }), true);
+    assert.equal(await sendOffHoursReply(trigger(id, "oh-every"), { settings }), true);
+    assert.equal(await sendOffHoursReply(trigger(id, "oh-every"), { settings }), true);
     assert.equal((await offHoursMessages(id)).length, 2);
   });
 
-  test("two calls at once store one reply", async () => {
-    const id = await insertChat({ tag: "oh-race" });
+  test("three customer messages at once get three replies", async () => {
+    const id = await insertChat({ tag: "oh-burst" });
     const settings = closedNow();
-    const results = await Promise.all([
-      sendOffHoursReply(trigger(id, "oh-race"), { settings }),
-      sendOffHoursReply(trigger(id, "oh-race"), { settings }),
-    ]);
-    assert.deepEqual([...results].sort(), [false, true]);
-    assert.equal((await offHoursMessages(id)).length, 1);
+    const results = await Promise.all(
+      [1, 2, 3].map(() => sendOffHoursReply(trigger(id, "oh-burst"), { settings })),
+    );
+    assert.deepEqual(results, [true, true, true]);
+    assert.equal((await offHoursMessages(id)).length, 3);
+    assert.equal(emitted.length, 3);
   });
 
   test("reply follows a message moved to a new ticket", async () => {

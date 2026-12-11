@@ -2,6 +2,7 @@ import { Router } from "express";
 import { createChat, getActiveChats, getUserChats, getUserSalesChat, getChatMessages , updateReadMessages} from "../controllers/chatController.js";
 import * as CrmChat from "../controllers/crmChatController.js";
 import * as Device from "../controllers/deviceController.js";
+import { requireAdminKey } from "../middleware/apiKey.js";
 
 const router = Router();
 
@@ -23,6 +24,9 @@ chatRoutes.post("/devices/unregister", Device.unregisterDevice);
 // ==================== CRM ROUTES ====================
 const crmRoutes = Router();
 crmRoutes.get("/config", CrmChat.getCrmChatConfig);
+// Saves the Customer Support week. On top of the shared X-API-Key (checked where
+// the router is mounted) it needs the admin key: the mobile app holds the shared one.
+crmRoutes.put("/cs-hours", requireAdminKey, CrmChat.saveCrmCsHours);
 crmRoutes.post("/messages", CrmChat.getCrmChatMessages);
 crmRoutes.get("/chat/pending", CrmChat.getCrmPendingChat);
 crmRoutes.post("/chat/active", CrmChat.getCrmActiveChat);

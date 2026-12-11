@@ -2,37 +2,32 @@ import type { ResultSetHeader, RowDataPacket } from "mysql2";
 import { pool } from "../config/db.js";
 import { getIO } from "../sockets/io.js";
 import { SYSTEM_SENDER_ID, SYSTEM_SENDER_NAME } from "../utils/autoClose.js";
-import {
-  type CsHours,
-  OFF_HOURS_MESSAGE_KEYS,
-  OFF_HOURS_METADATA_TYPE,
-  isCsOpen,
-  isOffHoursReplyEnabled,
-  parseCsHours,
-} from "../utils/offHours.js";
+import { CS_HOURS_KEYS, type CsSchedule, LEGACY_HOURS_KEYS, isCsOpen, scheduleFromRows } from "../utils/csSchedule.js";
+import { OFF_HOURS_MESSAGE_KEYS, OFF_HOURS_METADATA_TYPE, isOffHoursReplyEnabled } from "../utils/offHours.js";
 import { CS_PUSH_TITLE } from "../utils/pushTitle.js";
 import { REPLY_LANGUAGES, type ReplyLanguage, type ReplyTexts, pickReplyText } from "../utils/replyLanguage.js";
+import { fillSchedule } from "../utils/scheduleText.js";
 import { getChatById } from "./chatService.js";
 import { sendChatPush } from "./pushService.js";
 
 /**
- * `messages`: the reply per country code; `default` (used when even the
- * English text is empty) is the English text, or the Indonesian one without it.
+ * `schedule`: the CS hours of the week. `messages`: the reply per country
+ * code; `default` (used when even the English text is empty) is the English
+ * text, or the Indonesian one without it.
  */
-export type OffHoursSettings = { hours: CsHours; messages: ReplyTexts };
+export type OffHoursSettings = { schedule: CsSchedule; messages: ReplyTexts };
 
 const CONFIG_KEYS = [
   "off_hours_reply_enabled",
-  "cs_open_time",
-  "cs_close_time",
-  "cs_open_days",
+  ...CS_HOURS_KEYS,
+  ...LEGACY_HOURS_KEYS,
   ...Object.values(OFF_HOURS_MESSAGE_KEYS),
 ];
 
 /**
  * The off-hours reply settings from list_chat_config, read on every call so a
  * change applies without a restart. Null when the reply is switched off, and
- * (with a warning) when the hours are missing or invalid, when both the
+ * (with a warning) when the schedule is missing or invalid, when both the
  * English and the Indonesian text are empty, or the settings cannot be read.
  */
 export async function readOffHoursSettings(): Promise<OffHoursSettings | null> {
@@ -52,10 +47,10 @@ export async function readOffHoursSettings(): Promise<OffHoursSettings | null> {
 
   if (!isOffHoursReplyEnabled(config.off_hours_reply_enabled)) return null;
 
-  const hours = parseCsHours({ open: config.cs_open_time, close: config.cs_close_time, days: config.cs_open_days });
-  if (!hours) {
+  const schedule = scheduleFromRows(config);
+  if (!schedule) {
     console.warn(
-      "Off-hours reply is on but cs_open_time / cs_close_time / cs_open_days are missing or invalid: no automatic reply.",
+      "Off-hours reply is on but cs_hours_1 ... cs_hours_7 (or, while none exists, cs_open_time / cs_close_time / cs_open_days) are missing or invalid: no automatic reply.",
     );
     return null;
   }
@@ -71,7 +66,7 @@ export async function readOffHoursSettings(): Promise<OffHoursSettings | null> {
     );
     return null;
   }
-  return { hours, messages: { default: fallback, ...messages } };
+  return { schedule, messages: { default: fallback, ...messages } };
 }
 
 /** The fields of a stored message (the `sendMessage` result) this reply needs. */
@@ -101,11 +96,13 @@ export async function sendOffHoursReply(
   const settings = opts.settings === undefined ? await readOffHoursSettings() : opts.settings;
   if (!settings) return false;
 
-  if (isCsOpen(settings.hours, opts.now ?? new Date())) return false;
+  if (isCsOpen(settings.schedule, opts.now ?? new Date())) return false;
 
   const chatId = Number(msg.chat_id);
   const metadata = { type: OFF_HOURS_METADATA_TYPE };
-  const { text } = pickReplyText(msg.chat_data?.user_country_code, settings.messages);
+  const picked = pickReplyText(msg.chat_data?.user_country_code, settings.messages);
+  // {schedule} is written in the language of the text; the default text is the Indonesian one.
+  const text = fillSchedule(picked.text, settings.schedule, picked.language ?? "id_ID");
 
   // The customer's message is stored already, so the chat exists.
   const [inserted] = await pool.query<ResultSetHeader>(

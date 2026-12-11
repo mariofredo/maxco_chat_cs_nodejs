@@ -5,13 +5,42 @@ import { FileUploadError, saveChatFile } from "../utils/chatFileStorage.js";
 import { getIO } from "../sockets/io.js";
 import { fetchChatMessages, getChatById, markUpdateReadAt } from "../services/chatService.js";
 import { getPresence } from "../services/presenceRuntime.js";
+import { readCsSchedule, saveCsSchedule } from "../services/csHoursService.js";
 import { parseUserIds, MAX_USER_IDS } from "../utils/presenceInput.js";
+import { scheduleFromApi, scheduleToApi } from "../utils/csSchedule.js";
 
 export async function getCrmChatConfig(req: Request, res: Response) {
   console.log("Fetching chat config");
   try {
     const maxWaitingMinutes = await getMaxWaitingMinutes();
-    res.json({ success: true, data: { maxWaitingMinutes } });
+    // The week as stored; null when the stored hours cannot be read.
+    const schedule = await readCsSchedule();
+    res.json({
+      success: true,
+      data: { maxWaitingMinutes, csHours: schedule ? scheduleToApi(schedule) : null },
+    });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ success: false, message: "Internal server error" });
+  }
+}
+
+/**
+ * PUT /api/chats/crm/cs-hours  { csHours: [seven { day, open, close }] }
+ *
+ * Replaces the whole Customer Support week. The route is behind the admin key
+ * (requireAdminKey). An invalid week is a 400 with the first problem and nothing
+ * is written.
+ */
+export async function saveCrmCsHours(req: Request, res: Response): Promise<void> {
+  const parsed = scheduleFromApi(req.body?.csHours);
+  if (!parsed.ok) {
+    res.status(400).json({ success: false, message: parsed.message });
+    return;
+  }
+  try {
+    await saveCsSchedule(parsed.schedule);
+    res.json({ success: true, data: { csHours: scheduleToApi(parsed.schedule) } });
   } catch (err) {
     console.error(err);
     res.status(500).json({ success: false, message: "Internal server error" });

@@ -1,15 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import {
-  DEFAULT_OFF_HOURS_MESSAGE,
-  isCsOpen,
-  isOffHoursReplyEnabled,
-  parseCsHours,
-} from "../../src/utils/offHours.js";
-
-// Instants written in WIB (UTC+7). 7 Dec 2026 is a Monday.
-const wib = (s: string) => new Date(`${s}:00+07:00`);
-const DEFAULT = parseCsHours({ open: "08:00", close: "23:00", days: "1,2,3,4,5" })!;
+import { DEFAULT_OFF_HOURS_MESSAGE, isOffHoursReplyEnabled, parseCsHours } from "../../src/utils/offHours.js";
 
 test("parseCsHours reads the shipped settings", () => {
   assert.deepEqual(parseCsHours({ open: "08:00", close: "23:00", days: "1,2,3,4,5" }), {
@@ -40,28 +31,6 @@ test("isOffHoursReplyEnabled is on only for 1", () => {
   assert.equal(isOffHoursReplyEnabled(" 1 "), true);
   for (const raw of ["0", "", "true", undefined, null]) {
     assert.equal(isOffHoursReplyEnabled(raw), false, String(raw));
-  }
-});
-
-test("isCsOpen around the edges", () => {
-  assert.equal(isCsOpen(DEFAULT, wib("2026-12-07T07:59")), false);
-  assert.equal(isCsOpen(DEFAULT, wib("2026-12-07T08:00")), true);
-  assert.equal(isCsOpen(DEFAULT, wib("2026-12-07T22:59")), true);
-  assert.equal(isCsOpen(DEFAULT, wib("2026-12-07T23:00")), false);
-  assert.equal(isCsOpen(DEFAULT, wib("2026-12-12T12:00")), false); // Saturday
-  assert.equal(isCsOpen(DEFAULT, wib("2026-12-13T12:00")), false); // Sunday
-});
-
-test("results do not depend on the process time zone", () => {
-  const saved = process.env.TZ;
-  try {
-    for (const tz of ["UTC", "America/New_York", "Asia/Jakarta"]) {
-      process.env.TZ = tz;
-      assert.equal(isCsOpen(DEFAULT, wib("2026-12-07T07:59")), false, tz);
-    }
-  } finally {
-    if (saved === undefined) delete process.env.TZ;
-    else process.env.TZ = saved;
   }
 });
 

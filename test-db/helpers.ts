@@ -10,6 +10,7 @@ import mysql from "mysql2/promise";
 import type { ResultSetHeader, RowDataPacket } from "mysql2";
 import type { Server } from "socket.io";
 import { pool } from "../src/config/db.js";
+import { type CsSchedule, parseDayValue } from "../src/utils/csSchedule.js";
 
 /** The DB suites skip themselves when no database is configured. */
 export const hasDb = Boolean(process.env.MYSQLDATABASE);
@@ -53,6 +54,42 @@ export async function runSqlFile(relPath: string): Promise<RowDataPacket | undef
   } finally {
     await connection.end();
   }
+}
+
+/** A week from seven stored values ("HH:MM-HH:MM" or "closed"), Monday first. */
+export function weekOf(values: string[]): CsSchedule {
+  return values.map((value) => {
+    const day = parseDayValue(value);
+    if (day === undefined) throw new Error(`not a day value: ${value}`);
+    return day;
+  });
+}
+
+/**
+ * Records the list_chat_config rows of these keys (value and description) and
+ * returns the function that puts them back: rows that existed are written again
+ * with their old value and description, rows that did not exist are deleted.
+ */
+export async function snapshotConfig(keys: string[]): Promise<() => Promise<void>> {
+  const [rows] = await pool.query<RowDataPacket[]>(
+    "SELECT config_key, config_value, description FROM list_chat_config WHERE config_key IN (?)",
+    [keys],
+  );
+  const before = new Map(rows.map((row) => [row.config_key as string, row]));
+  return async () => {
+    for (const key of keys) {
+      const row = before.get(key);
+      if (row) {
+        await pool.query(
+          `INSERT INTO list_chat_config (config_key, config_value, description) VALUES (?, ?, ?)
+           ON DUPLICATE KEY UPDATE config_value = VALUES(config_value), description = VALUES(description)`,
+          [key, row.config_value, row.description],
+        );
+      } else {
+        await pool.query("DELETE FROM list_chat_config WHERE config_key = ?", [key]);
+      }
+    }
+  };
 }
 
 export async function insertChat(opts: {

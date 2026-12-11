@@ -222,10 +222,83 @@ Settings (`list_chat_config`, read on every user message, no restart):
 | Key | Value |
 |---|---|
 | `off_hours_reply_enabled` | `1` = on, anything else = off. Ships as `1`. |
-| `cs_open_time` | `08:00`: CS opens, WIB, `HH:MM`. |
-| `cs_close_time` | `23:00`: CS closes, WIB, `HH:MM`. |
-| `cs_open_days` | `1,2,3,4,5`: ISO weekdays, 1 = Monday. Holidays are not known. |
-| `off_hours_reply_message` | the reply text. It states the hours, so change it when the hours change. Max 255 characters. |
+| `cs_hours_1` | Monday, WIB: `HH:MM-HH:MM` (CS opens and closes) or `closed`. Ships as `08:00-23:00`. |
+| `cs_hours_2` | Tuesday, same format. Ships as `08:00-23:00`. |
+| `cs_hours_3` | Wednesday, same format. Ships as `08:00-23:00`. |
+| `cs_hours_4` | Thursday, same format. Ships as `08:00-23:00`. |
+| `cs_hours_5` | Friday, same format. Ships as `08:00-23:00`. |
+| `cs_hours_6` | Saturday, same format. Ships as `closed`. |
+| `cs_hours_7` | Sunday, same format. Ships as `closed`. |
+| `off_hours_reply_message` | the reply text. `{schedule}` in it is replaced by the hours above, in the language of the text, and a closed day is not named; a text without `{schedule}` is sent as it is and keeps its own fixed hours, so change it when the hours change. Max 255 characters. |
+
+The seven `cs_hours_*` rows are read together: all seven must exist and be valid, with at least one day open, otherwise no reply is sent (a warning in the server log). Holidays are not known. The CRM reads and saves them through the API, see the next subsection.
+
+#### CS hours from the CRM
+
+Backend: image `maxco-chat-cs:1.1.5`, with SQL file 15 (`15_dbchanges_202612111000.sql`).
+
+The CRM reads and saves the Customer Support hours for each weekday. A day has one window (`open` to `close`, `HH:MM`, WIB) or is closed all day. The automatic reply (above) goes out on a closed day, and outside the window on an open one. A reply text with `{schedule}` in it states the saved hours by itself. A saved change applies from the next customer message; no restart.
+
+**Read.** `GET /api/chats/crm/config` returns the week in `data.csHours`, next to `maxWaitingMinutes`:
+
+- `csHours` is an array of seven `{ day, open, close }`, Monday first (`day` 1 = Monday ... 7 = Sunday). `open` and `close` are `"HH:MM"`; both are `null` on a closed day.
+- `csHours` is `null` instead of the array when the stored hours cannot be read.
+- It is returned whatever `off_hours_reply_enabled` says.
+
+**Save.** `PUT /api/chats/crm/cs-hours` with `{ "csHours": [ ... ] }` replaces the whole week. There is no partial update; send all seven days.
+
+- Exactly seven entries, one for each `day` 1 to 7, in any order.
+- Each entry has `open` and `close` both `null` (closed) or both `"HH:MM"` from `00:00` to `23:59`, with `open` before `close` on the same day.
+- At least one day is open.
+- The seven days are written together; two saves at the same time leave the last one.
+
+**Admin key.** The save needs two headers: `X-API-Key` (the shared key, when the server has `CHAT_API_KEY` set) and `X-Admin-Key` with the value of `CHAT_ADMIN_API_KEY` from the server's `.env`. The mobile app holds the shared key, so the admin key is what keeps the app from changing the hours. Keep it on the CRM backend only: call the save from the CRM server, never from the browser or the mobile app, and do not put the key in client code. Reading needs only the shared key.
+
+| Status | Meaning |
+|---|---|
+| `200` | Saved. `data.csHours` is the week as stored. |
+| `400` | The week is not valid. `message` names the first problem. Nothing is changed. |
+| `401` | `X-API-Key` or `X-Admin-Key` is missing or wrong. Nothing is changed. |
+| `403` | The server has no `CHAT_ADMIN_API_KEY` (empty), so saving is turned off. Reading still works. |
+| `500` | The hours could not be written. Nothing is changed; try again. |
+
+Example, Monday to Friday 08:00 to 23:00, Saturday 09:00 to 13:00, Sunday closed:
+
+```
+PUT /api/chats/crm/cs-hours
+X-API-Key: <CHAT_API_KEY>
+X-Admin-Key: <CHAT_ADMIN_API_KEY>
+
+{ "csHours": [
+  { "day": 1, "open": "08:00", "close": "23:00" },
+  { "day": 2, "open": "08:00", "close": "23:00" },
+  { "day": 3, "open": "08:00", "close": "23:00" },
+  { "day": 4, "open": "08:00", "close": "23:00" },
+  { "day": 5, "open": "08:00", "close": "23:00" },
+  { "day": 6, "open": "09:00", "close": "13:00" },
+  { "day": 7, "open": null, "close": null }
+] }
+```
+
+Response `200`: the same seven entries, as stored.
+
+```
+{ "success": true, "data": { "csHours": [
+  { "day": 1, "open": "08:00", "close": "23:00" },
+  { "day": 2, "open": "08:00", "close": "23:00" },
+  { "day": 3, "open": "08:00", "close": "23:00" },
+  { "day": 4, "open": "08:00", "close": "23:00" },
+  { "day": 5, "open": "08:00", "close": "23:00" },
+  { "day": 6, "open": "09:00", "close": "13:00" },
+  { "day": 7, "open": null, "close": null }
+] } }
+```
+
+Response `400` for a day with `open` equal to or after `close` (for example day 2):
+
+```
+{ "success": false, "message": "day 2: open must be before close" }
+```
 
 #### Language of the automated messages
 
@@ -240,7 +313,7 @@ The app sends the user's country code with each message; the server keeps the la
 | `zh_CN` | `auto_close_message_zh_cn` | `off_hours_reply_message_zh_cn` |
 | `zh_HK` | `auto_close_message_zh_hk` | `off_hours_reply_message_zh_hk` |
 
-An empty text falls back to the English one. The off-hours texts state the hours: change all four with them.
+An empty text falls back to the English one. In an off-hours text, `{schedule}` is replaced by the saved hours; a text without it keeps its own fixed hours, so change it with them.
 
 ### 9.2 New ticket
 

@@ -22,7 +22,7 @@ How the mobile app and the CRM implement the automatic messages the server write
 
 | | Auto-close message | Off-hours reply |
 |---|---|---|
-| **When** | CS replied, then the user wrote nothing for `auto_close_minutes` (10). | A user writes to Customer Support while CS is closed (Mon–Fri 08.00–23.00 WIB). |
+| **When** | CS replied, then the user wrote nothing for `auto_close_minutes` (10). | A user writes to Customer Support while CS is closed (by default Mon–Fri 08.00–23.00 WIB). |
 | **How often** | Once, when the ticket closes. | After every user message while CS is closed. |
 | **Then** | The ticket is closed (`chat_closed`, reason `auto_no_reply`). | The ticket stays open; CS answers in working hours. |
 | **`metadata.type`** | `auto_close` | `off_hours` |
@@ -207,8 +207,9 @@ Settings live in `list_chat_config`. They are read on every message (the auto-cl
 |---|---|---|
 | `auto_close_minutes` | `10` | Minutes of user silence after a CS reply; `0` = auto-close off. |
 | `off_hours_reply_enabled` | `1` | `1` = off-hours reply on, anything else = off. |
-| `cs_open_time` / `cs_close_time` | `08:00` / `23:00` | CS hours, WIB. |
-| `cs_open_days` | `1,2,3,4,5` | ISO weekdays (1 = Monday). Holidays are not known. |
+| `cs_hours_1` ... `cs_hours_7` | `08:00-23:00` (Monday to Friday), `closed` (Saturday, Sunday) | CS hours for each weekday, WIB; `cs_hours_1` is Monday. Each is `HH:MM-HH:MM` or `closed`; on a closed day every user message gets the reply. The CRM saves them (`docs/integration-guide-crm.md`, "CS hours from the CRM"). Holidays are not known. |
+
+Backend for the hours and `{schedule}`: image `maxco-chat-cs:1.1.5`, with SQL file 15 (`15_dbchanges_202612111000.sql`).
 
 The texts, at most 255 characters each:
 
@@ -221,7 +222,8 @@ The texts, at most 255 characters each:
 
 - `{name}` and `{minutes}` in an auto-close text are filled in by the server.
 - An empty text falls back to English.
-- The off-hours texts state the hours, so change all four when the hours change.
+- `{schedule}` in an off-hours text is replaced by the saved hours, written in the language of that text, for example `08.00–23.00 WIB (Senin–Jumat)`, `08.00–23.00 WIB (Monday–Friday)`, `08.00–23.00 WIB（周一至周五）` or `08.00–23.00 WIB（星期一至星期五）`. Days with different hours follow one another (`Monday–Friday 08.00–23.00 WIB, Saturday 09.00–13.00 WIB`), and a closed day is not named. The shipped texts use it.
+- A text without `{schedule}` is sent as it is and keeps its own fixed hours, so change it when the hours change.
 
 **Switching the off-hours reply on or off:** SQL file 13 adds the switch turned on, and never changes a switch that is already there. Check it with:
 
@@ -239,11 +241,12 @@ UPDATE list_chat_config SET config_value = '1' WHERE config_key = 'off_hours_rep
 
 Use a **test or preprod database**, never production, and put every value back afterwards.
 
-**Off-hours reply at any time of day.** Open CS only tomorrow, so it is closed all of today:
+**Off-hours reply at any time of day.** Close CS for all of today (WIB). Note the values of the `cs_hours_*` rows first, then close today's weekday:
 
 ```sql
+SELECT config_key, config_value FROM list_chat_config WHERE config_key LIKE 'cs\_hours\_%';
 UPDATE list_chat_config SET config_value = '1' WHERE config_key = 'off_hours_reply_enabled';
-UPDATE list_chat_config SET config_value = '<tomorrow: 1 = Monday ... 7 = Sunday>' WHERE config_key = 'cs_open_days';
+UPDATE list_chat_config SET config_value = 'closed' WHERE config_key = 'cs_hours_<today: 1 = Monday ... 7 = Sunday>';
 ```
 
 1. From the app, with the language set to 繁體中文, send a message to Customer Support. Expected: right after it, an Automated message in Traditional Chinese.
@@ -265,7 +268,7 @@ UPDATE list_chat_config SET config_value = '1' WHERE config_key = 'auto_close_mi
 
 ```sql
 UPDATE list_chat_config SET config_value = '10' WHERE config_key = 'auto_close_minutes';
-UPDATE list_chat_config SET config_value = '1,2,3,4,5' WHERE config_key = 'cs_open_days';
+UPDATE list_chat_config SET config_value = '<the value you noted>' WHERE config_key = 'cs_hours_<today: 1 = Monday ... 7 = Sunday>';
 ```
 
 `test.html` shows automated messages, but it cannot send `country_code`. Test the language part from the app.
@@ -291,4 +294,4 @@ UPDATE list_chat_config SET config_value = '1,2,3,4,5' WHERE config_key = 'cs_op
 
 - App, full contract: `docs/integration-guide-app.md`, section 9 (tickets, new ticket, support thread).
 - CRM, full contract: `docs/integration-guide-crm.md`, section 9.
-- Settings and SQL: `deploy/DATABASE.md` (`list_chat_config`), `deploy/DEPLOYMENT.md` (files 13 and 14).
+- Settings and SQL: `deploy/DATABASE.md` (`list_chat_config`), `deploy/DEPLOYMENT.md` (files 13, 14 and 15).

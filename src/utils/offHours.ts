@@ -1,6 +1,6 @@
-// Customer Support hours, in WIB (Asia/Jakarta). Indonesia has no daylight
-// saving, so WIB is a fixed UTC+7: every calculation shifts the instant by
-// 7 hours and reads the UTC fields, never the process time zone.
+// The off-hours reply's texts and settings, and the reader of the old
+// Customer Support hours rows (cs_open_time, cs_close_time, cs_open_days). The
+// weekly schedule and the open/closed check, in WIB, are in csSchedule.ts.
 
 import type { ReplyLanguage } from "./replyLanguage.js";
 
@@ -27,8 +27,6 @@ export const DEFAULT_OFF_HOURS_MESSAGES: Record<ReplyLanguage, string> = {
 
 /** Minutes after midnight WIB; ISO weekdays (1 = Monday ... 7 = Sunday), sorted, unique. */
 export type CsHours = { openMinutes: number; closeMinutes: number; openDays: number[] };
-
-const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
 
 function parseTime(raw: unknown): number | null {
   if (typeof raw !== "string") return null;
@@ -66,15 +64,4 @@ export function parseCsHours(raw: { open?: unknown; close?: unknown; days?: unkn
 /** The switch is on only for "1". */
 export function isOffHoursReplyEnabled(raw: unknown): boolean {
   return typeof raw === "string" && raw.trim() === "1";
-}
-
-function isoWeekday(shifted: Date): number {
-  return shifted.getUTCDay() || 7;
-}
-
-export function isCsOpen(hours: CsHours, at: Date): boolean {
-  const shifted = new Date(at.getTime() + WIB_OFFSET_MS);
-  if (!hours.openDays.includes(isoWeekday(shifted))) return false;
-  const minutes = shifted.getUTCHours() * 60 + shifted.getUTCMinutes();
-  return minutes >= hours.openMinutes && minutes < hours.closeMinutes;
 }

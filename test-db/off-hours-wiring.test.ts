@@ -1,14 +1,15 @@
 // Drives the real send_message handler: a customer message outside CS hours
 // gets the automatic reply, in the language of the country code it
-// carries. The off-hours settings it changes are saved before and put back after.
+// carries. The off-hours settings it changes (the reply texts and the hours
+// rows, old and weekly) are saved before and put back after.
 import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
-import type { RowDataPacket } from "mysql2";
 import type { Socket } from "socket.io";
 import { pool } from "../src/config/db.js";
 import { setIO } from "../src/sockets/io.js";
 import { registerChatSocket } from "../src/sockets/chatSocket.js";
-import { cleanupTestChats, fakeIO, getMessages, hasDb, insertChat, runSqlFile } from "./helpers.js";
+import { CS_HOURS_KEYS } from "../src/utils/csSchedule.js";
+import { cleanupTestChats, fakeIO, getMessages, hasDb, insertChat, runSqlFile, snapshotConfig } from "./helpers.js";
 
 after(() => pool.end());
 
@@ -31,6 +32,7 @@ const KEYS = [
   "cs_open_time",
   "cs_close_time",
   "cs_open_days",
+  ...CS_HOURS_KEYS,
   "off_hours_reply_message",
   "off_hours_reply_message_en_us",
 ];
@@ -48,17 +50,15 @@ async function waitFor(check: () => Promise<boolean>, ms = 3000): Promise<boolea
 }
 
 describe("send_message triggers the off-hours reply", { skip: !hasDb && "MYSQLDATABASE not set" }, () => {
-  let saved: Record<string, string> = {};
+  let restoreConfig: () => Promise<void>;
 
   before(async () => {
     await cleanupTestChats();
     await runSqlFile("deploy/sql/13_dbchanges_202612071000.sql");
     await runSqlFile("deploy/sql/14_dbchanges_202612081000.sql");
-    const [rows] = await pool.query<RowDataPacket[]>(
-      "SELECT config_key, config_value FROM list_chat_config WHERE config_key IN (?)",
-      [KEYS],
-    );
-    saved = Object.fromEntries(rows.map((r) => [r.config_key, r.config_value]));
+    restoreConfig = await snapshotConfig(KEYS);
+    // The old hours rows below are the schedule: no weekly rows may sit above them.
+    await pool.query("DELETE FROM list_chat_config WHERE config_key IN (?)", [CS_HOURS_KEYS]);
     // Open only tomorrow (WIB): closed all of today.
     const todayWib = new Date(Date.now() + 7 * 60 * 60 * 1000).getUTCDay() || 7;
     const values: Record<string, string> = {
@@ -74,9 +74,7 @@ describe("send_message triggers the off-hours reply", { skip: !hasDb && "MYSQLDA
     }
   });
   after(async () => {
-    for (const [key, value] of Object.entries(saved)) {
-      await pool.query("UPDATE list_chat_config SET config_value = ? WHERE config_key = ?", [value, key]);
-    }
+    await restoreConfig();
     await cleanupTestChats();
   });
 

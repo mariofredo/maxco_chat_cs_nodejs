@@ -1,9 +1,8 @@
-// Only looks at the chats it creates. The off-hours settings it changes are
-// saved before and put back after. The reply per country code: see
-// reply-language.test.ts.
+// Only looks at the chats it creates. The off-hours settings it changes (the
+// reply texts and the hours rows, old and weekly) are saved before and put back
+// after. The reply per country code: see reply-language.test.ts.
 import { after, before, beforeEach, describe, test } from "node:test";
 import assert from "node:assert/strict";
-import type { RowDataPacket } from "mysql2";
 import { pool } from "../src/config/db.js";
 import { setIO } from "../src/sockets/io.js";
 import {
@@ -12,8 +11,9 @@ import {
   readOffHoursSettings,
   sendOffHoursReply,
 } from "../src/services/offHoursService.js";
-import { DEFAULT_OFF_HOURS_MESSAGE, parseCsHours } from "../src/utils/offHours.js";
-import { cleanupTestChats, fakeIO, getMessages, hasDb, insertChat, runSqlFile } from "./helpers.js";
+import { CS_HOURS_KEYS } from "../src/utils/csSchedule.js";
+import { DEFAULT_OFF_HOURS_MESSAGE } from "../src/utils/offHours.js";
+import { cleanupTestChats, fakeIO, getMessages, hasDb, insertChat, runSqlFile, snapshotConfig, weekOf } from "./helpers.js";
 
 after(() => pool.end());
 
@@ -25,9 +25,12 @@ const KEYS = [
   "cs_open_time",
   "cs_close_time",
   "cs_open_days",
+  ...CS_HOURS_KEYS,
   "off_hours_reply_message",
   "off_hours_reply_message_en_us",
 ];
+
+const MON_TO_FRI = weekOf(["08:00-23:00", "08:00-23:00", "08:00-23:00", "08:00-23:00", "08:00-23:00", "closed", "closed"]);
 
 /**
  * CS open for one minute a day, about twelve hours away from now: closed now,
@@ -37,7 +40,7 @@ function closedNow(): OffHoursSettings {
   const wibMinute = Math.floor(Date.now() / 60000 + 7 * 60) % 1440;
   const openMinutes = (wibMinute + 720) % 1439;
   return {
-    hours: { openMinutes, closeMinutes: openMinutes + 1, openDays: [1, 2, 3, 4, 5, 6, 7] },
+    schedule: Array.from({ length: 7 }, () => ({ openMinutes, closeMinutes: openMinutes + 1 })),
     messages: { default: "test off hours" },
   };
 }
@@ -65,25 +68,25 @@ async function setConfig(values: Record<string, string>): Promise<void> {
   }
 }
 
+const deleteWeeklyRows = () => pool.query("DELETE FROM list_chat_config WHERE config_key IN (?)", [CS_HOURS_KEYS]);
+
 describe("automatic reply outside CS hours", { skip: !hasDb && "MYSQLDATABASE not set" }, () => {
-  let saved: Record<string, string> = {};
+  let restoreConfig: () => Promise<void>;
 
   before(async () => {
     await cleanupTestChats();
     await runSqlFile("deploy/sql/13_dbchanges_202612071000.sql");
     await runSqlFile("deploy/sql/14_dbchanges_202612081000.sql");
-    const [rows] = await pool.query<RowDataPacket[]>(
-      "SELECT config_key, config_value FROM list_chat_config WHERE config_key IN (?)",
-      [KEYS],
-    );
-    saved = Object.fromEntries(rows.map((r) => [r.config_key, r.config_value]));
+    restoreConfig = await snapshotConfig(KEYS);
   });
   after(async () => {
-    await setConfig(saved);
+    await restoreConfig();
     await cleanupTestChats();
   });
-  beforeEach(() => {
+  beforeEach(async () => {
     emitted.length = 0;
+    // The tests that read the old hours rows must not see weekly rows the developer's database holds.
+    await deleteWeeklyRows();
   });
 
   test("stores the reply and emits it", async () => {
@@ -161,15 +164,72 @@ describe("automatic reply outside CS hours", { skip: !hasDb && "MYSQLDATABASE no
 
   test("no reply while CS is open or the feature is off", async () => {
     const id = await insertChat({ tag: "oh-open" });
-    const shipped = parseCsHours({ open: "08:00", close: "23:00", days: "1,2,3,4,5" })!;
     const mondayNoon = new Date("2026-12-07T12:00:00+07:00");
 
     assert.equal(
-      await sendOffHoursReply(trigger(id, "oh-open"), { now: mondayNoon, settings: { hours: shipped, messages: { default: "x" } } }),
+      await sendOffHoursReply(trigger(id, "oh-open"), {
+        now: mondayNoon,
+        settings: { schedule: MON_TO_FRI, messages: { default: "x" } },
+      }),
       false,
     );
     assert.equal(await sendOffHoursReply(trigger(id, "oh-open"), { settings: null }), false);
     assert.equal((await getMessages(id)).length, 0);
+  });
+
+  describe("the reply follows the weekly schedule", () => {
+    // Mon-Fri 08:00-23:00, Saturday 09:00-13:00, Sunday closed (12 Dec 2026 is a Saturday).
+    const week = weekOf(["08:00-23:00", "08:00-23:00", "08:00-23:00", "08:00-23:00", "08:00-23:00", "09:00-13:00", "closed"]);
+    const settings: OffHoursSettings = {
+      schedule: week,
+      messages: { default: "Layanan {schedule}", id_ID: "Layanan {schedule}" },
+    };
+    const idTrigger = (id: number, tag: string) =>
+      trigger(id, tag, { chat_data: { user_id: userOf(tag), category_id: 1, user_country_code: "id_ID" } });
+
+    test("no reply inside the shorter Saturday window", async () => {
+      const id = await insertChat({ tag: "oh-sat-open" });
+      const saturday1259 = new Date("2026-12-12T12:59:00+07:00");
+      assert.equal(await sendOffHoursReply(idTrigger(id, "oh-sat-open"), { now: saturday1259, settings }), false);
+      assert.equal((await getMessages(id)).length, 0);
+    });
+
+    test("a reply from Saturday 13:00, with the schedule written into the text", async () => {
+      const id = await insertChat({ tag: "oh-sat-closed" });
+      const saturday1300 = new Date("2026-12-12T13:00:00+07:00");
+      assert.equal(await sendOffHoursReply(idTrigger(id, "oh-sat-closed"), { now: saturday1300, settings }), true);
+      const expected = "Layanan Senin–Jumat 08.00–23.00 WIB, Sabtu 09.00–13.00 WIB";
+      assert.equal((await getMessages(id)).at(-1)!.message, expected);
+      assert.equal((emitted[0]!.payload as { message: string }).message, expected);
+    });
+
+    test("a reply all day on a closed weekday", async () => {
+      const id = await insertChat({ tag: "oh-sun" });
+      const sundayNoon = new Date("2026-12-13T12:00:00+07:00");
+      assert.equal(await sendOffHoursReply(idTrigger(id, "oh-sun"), { now: sundayNoon, settings }), true);
+    });
+
+    test("a text without {schedule} is stored as it is", async () => {
+      const id = await insertChat({ tag: "oh-fixed" });
+      const sundayNoon = new Date("2026-12-13T12:00:00+07:00");
+      const fixed: OffHoursSettings = { schedule: week, messages: { default: "Tutup", id_ID: "Tutup" } };
+      assert.equal(await sendOffHoursReply(idTrigger(id, "oh-fixed"), { now: sundayNoon, settings: fixed }), true);
+      assert.equal((await getMessages(id)).at(-1)!.message, "Tutup");
+    });
+
+    test("the default text, which has no language, is written in Indonesian", async () => {
+      const id = await insertChat({ tag: "oh-default" });
+      const sundayNoon = new Date("2026-12-13T12:00:00+07:00");
+      const onlyDefault: OffHoursSettings = { schedule: week, messages: { default: "Layanan {schedule}" } };
+      const zhHk = trigger(id, "oh-default", {
+        chat_data: { user_id: userOf("oh-default"), category_id: 1, user_country_code: "zh_HK" },
+      });
+      assert.equal(await sendOffHoursReply(zhHk, { now: sundayNoon, settings: onlyDefault }), true);
+      assert.equal(
+        (await getMessages(id)).at(-1)!.message,
+        "Layanan Senin–Jumat 08.00–23.00 WIB, Sabtu 09.00–13.00 WIB",
+      );
+    });
   });
 
   test("readOffHoursSettings follows the config rows", async () => {
@@ -184,8 +244,31 @@ describe("automatic reply outside CS hours", { skip: !hasDb && "MYSQLDATABASE no
 
     await setConfig({ off_hours_reply_enabled: "1" });
     const settings = await readOffHoursSettings();
-    assert.deepEqual(settings?.hours, { openMinutes: 480, closeMinutes: 1380, openDays: [1, 2, 3, 4, 5] });
+    assert.deepEqual(settings?.schedule, MON_TO_FRI);
     assert.equal(settings?.messages.id_ID, DEFAULT_OFF_HOURS_MESSAGE);
+  });
+
+  test("readOffHoursSettings reads the weekly rows once they exist, and an unreadable week turns the feature off", async (t) => {
+    const warn = t.mock.method(console, "warn", () => {});
+    await setConfig({
+      off_hours_reply_enabled: "1",
+      cs_open_time: "08:00",
+      cs_close_time: "23:00",
+      cs_open_days: "1,2,3,4,5",
+      off_hours_reply_message: DEFAULT_OFF_HOURS_MESSAGE,
+    });
+    const values = ["closed", "10:00-16:00", "10:00-16:00", "10:00-16:00", "10:00-16:00", "10:00-16:00", "10:00-12:00"];
+    for (const [i, key] of CS_HOURS_KEYS.entries()) {
+      await pool.query("INSERT INTO list_chat_config (config_key, config_value) VALUES (?, ?)", [key, values[i]]);
+    }
+    assert.deepEqual((await readOffHoursSettings())?.schedule, weekOf(values));
+    assert.equal(warn.mock.callCount(), 0);
+
+    await setConfig({ cs_hours_4: "10:00" });
+    assert.equal(await readOffHoursSettings(), null);
+    assert.equal(warn.mock.callCount(), 1);
+    const message = String(warn.mock.calls[0]!.arguments[0]);
+    assert.ok(message.includes("cs_hours_1") && message.includes("cs_open_time"), message);
   });
 
   test("blank English and Indonesian messages turn the feature off", async (t) => {

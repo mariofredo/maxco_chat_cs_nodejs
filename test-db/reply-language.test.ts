@@ -1,6 +1,6 @@
 // The customer's country code on the chat, and the automatic replies in its
-// language. Only looks at the chats it creates; the reply settings are saved
-// before and put back after.
+// language. Only looks at the chats it creates; the reply settings and the
+// hours rows (old and weekly) are saved before and put back after.
 import { after, before, beforeEach, describe, test } from "node:test";
 import assert from "node:assert/strict";
 import type { RowDataPacket } from "mysql2";
@@ -10,9 +10,20 @@ import { sendMessage } from "../src/services/chatService.js";
 import { closeIdleChat, getAutoCloseTemplates } from "../src/services/autoCloseService.js";
 import { type OffHoursSettings, readOffHoursSettings, sendOffHoursReply } from "../src/services/offHoursService.js";
 import { AUTO_CLOSE_MESSAGE_KEYS, DEFAULT_AUTO_CLOSE_MESSAGES } from "../src/utils/autoClose.js";
+import { CS_HOURS_KEYS } from "../src/utils/csSchedule.js";
 import { DEFAULT_OFF_HOURS_MESSAGES, OFF_HOURS_MESSAGE_KEYS } from "../src/utils/offHours.js";
 import type { ReplyLanguage } from "../src/utils/replyLanguage.js";
-import { cleanupTestChats, fakeIO, getMessages, hasDb, insertChat, insertMessage, runSqlFile } from "./helpers.js";
+import {
+  cleanupTestChats,
+  fakeIO,
+  getMessages,
+  hasDb,
+  insertChat,
+  insertMessage,
+  runSqlFile,
+  snapshotConfig,
+  weekOf,
+} from "./helpers.js";
 
 after(() => pool.end());
 
@@ -26,6 +37,7 @@ const KEYS = [
   "cs_open_time",
   "cs_close_time",
   "cs_open_days",
+  ...CS_HOURS_KEYS,
 ];
 
 const userOf = (tag: string) => `test-awc-${tag}`;
@@ -56,24 +68,22 @@ function customerSays(chatId: number, tag: string, country_code?: unknown) {
 function closedNow(messages: OffHoursSettings["messages"]): OffHoursSettings {
   const wibMinute = Math.floor(Date.now() / 60000 + 7 * 60) % 1440;
   const openMinutes = (wibMinute + 720) % 1439;
-  return { hours: { openMinutes, closeMinutes: openMinutes + 1, openDays: [1, 2, 3, 4, 5, 6, 7] }, messages };
+  return { schedule: Array.from({ length: 7 }, () => ({ openMinutes, closeMinutes: openMinutes + 1 })), messages };
 }
 
 describe("automatic replies in the customer's language", { skip: !hasDb && "MYSQLDATABASE not set" }, () => {
-  let saved: Record<string, string> = {};
+  let restoreConfig: () => Promise<void>;
 
   before(async () => {
     await cleanupTestChats();
     await runSqlFile("deploy/sql/13_dbchanges_202612071000.sql");
     await runSqlFile("deploy/sql/14_dbchanges_202612081000.sql");
-    const [rows] = await pool.query<RowDataPacket[]>(
-      "SELECT config_key, config_value FROM list_chat_config WHERE config_key IN (?)",
-      [KEYS],
-    );
-    saved = Object.fromEntries(rows.map((r) => [r.config_key, r.config_value]));
+    restoreConfig = await snapshotConfig(KEYS);
+    // The tests below set the old hours rows: no weekly rows from the developer's database may sit above them.
+    await pool.query("DELETE FROM list_chat_config WHERE config_key IN (?)", [CS_HOURS_KEYS]);
   });
   after(async () => {
-    await setConfig(saved);
+    await restoreConfig();
     await cleanupTestChats();
   });
   beforeEach(() => {
@@ -148,7 +158,7 @@ describe("automatic replies in the customer's language", { skip: !hasDb && "MYSQ
       cs_open_days: "1,2,3,4,5",
     });
     assert.deepEqual(await readOffHoursSettings(), {
-      hours: { openMinutes: 480, closeMinutes: 1380, openDays: [1, 2, 3, 4, 5] },
+      schedule: weekOf(["08:00-23:00", "08:00-23:00", "08:00-23:00", "08:00-23:00", "08:00-23:00", "closed", "closed"]),
       messages: { default: DEFAULT_OFF_HOURS_MESSAGES.en_US, ...DEFAULT_OFF_HOURS_MESSAGES },
     });
 

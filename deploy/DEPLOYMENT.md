@@ -271,6 +271,7 @@ Important notes:
 | `APP_PORT` | no | `3000` | Port exposed on the server (used by the CRM) |
 | `APP_IMAGE` | no | `maxco-chat-cs:1.1.4` | Image tag used by compose |
 | `CHAT_API_KEY` | recommended | `openssl rand -hex 32` | Protects REST + Socket.IO with a static API key (§6 note below). Empty = open mode (development) |
+| `CHAT_ADMIN_API_KEY` | for saving CS hours | `openssl rand -hex 32` | Lets the CRM save the Customer Support hours (header `X-Admin-Key` on `PUT /api/chats/crm/cs-hours`, on top of `X-API-Key`). Give it to the CRM backend only, never to the mobile app. Empty = saving is refused (`403`); reading the hours is not affected |
 | `TZ` | no | `Asia/Jakarta` | Container timezone, for log times only. API times are always UTC |
 | `PRESENCE_GRACE_SECONDS` | no | `10` | Seconds before a disconnected CRM/app socket is shown offline (online status of CS and users). `0` = no waiting |
 | `FCM_PUSH_ENABLED` | no | `true` | Enables push notifications to the mobile app (see §13). Off by default |

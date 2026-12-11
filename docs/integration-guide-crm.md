@@ -227,6 +227,73 @@ Settings (`list_chat_config`, read on every user message, no restart):
 | `cs_open_days` | `1,2,3,4,5`: ISO weekdays, 1 = Monday. Holidays are not known. |
 | `off_hours_reply_message` | the reply text. It states the hours, so change it when the hours change. Max 255 characters. |
 
+#### CS hours from the CRM
+
+Backend: image `maxco-chat-cs:1.1.5`, with SQL file 15 (`15_dbchanges_202612111000.sql`).
+
+The CRM reads and saves the Customer Support hours for each weekday. A day has one window (`open` to `close`, `HH:MM`, WIB) or is closed all day. The automatic reply (above) goes out on a closed day, and outside the window on an open one. A reply text with `{schedule}` in it states the saved hours by itself. A saved change applies from the next customer message; no restart.
+
+**Read.** `GET /api/chats/crm/config` returns the week in `data.csHours`, next to `maxWaitingMinutes`:
+
+- `csHours` is an array of seven `{ day, open, close }`, Monday first (`day` 1 = Monday ... 7 = Sunday). `open` and `close` are `"HH:MM"`; both are `null` on a closed day.
+- `csHours` is `null` instead of the array when the stored hours cannot be read.
+- It is returned whatever `off_hours_reply_enabled` says.
+
+**Save.** `PUT /api/chats/crm/cs-hours` with `{ "csHours": [ ... ] }` replaces the whole week. There is no partial update; send all seven days.
+
+- Exactly seven entries, one for each `day` 1 to 7, in any order.
+- Each entry has `open` and `close` both `null` (closed) or both `"HH:MM"` from `00:00` to `23:59`, with `open` before `close` on the same day.
+- At least one day is open.
+- The seven days are written together; two saves at the same time leave the last one.
+
+**Admin key.** The save needs two headers: `X-API-Key` (the shared key, when the server has `CHAT_API_KEY` set) and `X-Admin-Key` with the value of `CHAT_ADMIN_API_KEY` from the server's `.env`. The mobile app holds the shared key, so the admin key is what keeps the app from changing the hours. Keep it on the CRM backend only: call the save from the CRM server, never from the browser or the mobile app, and do not put the key in client code. Reading needs only the shared key.
+
+| Status | Meaning |
+|---|---|
+| `200` | Saved. `data.csHours` is the week as stored. |
+| `400` | The week is not valid. `message` names the first problem. Nothing is changed. |
+| `401` | `X-API-Key` or `X-Admin-Key` is missing or wrong. Nothing is changed. |
+| `403` | The server has no `CHAT_ADMIN_API_KEY` (empty), so saving is turned off. Reading still works. |
+| `500` | The hours could not be written. Nothing is changed; try again. |
+
+Example, Monday to Friday 08:00 to 23:00, Saturday 09:00 to 13:00, Sunday closed:
+
+```
+PUT /api/chats/crm/cs-hours
+X-API-Key: <CHAT_API_KEY>
+X-Admin-Key: <CHAT_ADMIN_API_KEY>
+
+{ "csHours": [
+  { "day": 1, "open": "08:00", "close": "23:00" },
+  { "day": 2, "open": "08:00", "close": "23:00" },
+  { "day": 3, "open": "08:00", "close": "23:00" },
+  { "day": 4, "open": "08:00", "close": "23:00" },
+  { "day": 5, "open": "08:00", "close": "23:00" },
+  { "day": 6, "open": "09:00", "close": "13:00" },
+  { "day": 7, "open": null, "close": null }
+] }
+```
+
+Response `200`: the same seven entries, as stored.
+
+```
+{ "success": true, "data": { "csHours": [
+  { "day": 1, "open": "08:00", "close": "23:00" },
+  { "day": 2, "open": "08:00", "close": "23:00" },
+  { "day": 3, "open": "08:00", "close": "23:00" },
+  { "day": 4, "open": "08:00", "close": "23:00" },
+  { "day": 5, "open": "08:00", "close": "23:00" },
+  { "day": 6, "open": "09:00", "close": "13:00" },
+  { "day": 7, "open": null, "close": null }
+] } }
+```
+
+Response `400` for a day with `open` equal to or after `close` (for example day 2):
+
+```
+{ "success": false, "message": "day 2: open must be before close" }
+```
+
 #### Language of the automated messages
 
 Backend: image `maxco-chat-cs:1.1.4`, with SQL file 14 (`14_dbchanges_202612081000.sql`).

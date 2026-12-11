@@ -11,6 +11,7 @@ import type { Socket } from "socket.io";
  */
 
 const HEADER_API_KEY = "x-api-key";
+const HEADER_ADMIN_KEY = "x-admin-key";
 
 let warnedOpenMode = false;
 
@@ -50,6 +51,43 @@ export function requireApiKey(
   res.status(401).json({
     error: "Unauthorized",
     message: "API key tidak valid. Kirim lewat header X-API-Key.",
+  });
+}
+
+/**
+ * Admin key for the calls that change settings (saving the CS hours): header
+ * `X-Admin-Key` must equal env CHAT_ADMIN_API_KEY. It comes on top of the shared
+ * key check, which runs first where the route is mounted. The mobile app holds
+ * the shared key, so only the CRM backend gets this one.
+ *
+ * Unlike CHAT_API_KEY there is no open mode: when CHAT_ADMIN_API_KEY is unset or
+ * blank the call is refused (403), it never falls open. The key values are
+ * neither logged nor returned.
+ */
+export function requireAdminKey(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): void {
+  const expected = process.env.CHAT_ADMIN_API_KEY?.trim();
+
+  if (!expected) {
+    res.status(403).json({
+      error: "Forbidden",
+      message: "Saving the CS hours is disabled: CHAT_ADMIN_API_KEY is not set on the server.",
+    });
+    return;
+  }
+
+  const supplied = req.get(HEADER_ADMIN_KEY);
+  if (typeof supplied === "string" && timingSafeEqual(supplied, expected)) {
+    next();
+    return;
+  }
+
+  res.status(401).json({
+    error: "Unauthorized",
+    message: "Admin key is missing or not valid. Send it in the X-Admin-Key header.",
   });
 }
 

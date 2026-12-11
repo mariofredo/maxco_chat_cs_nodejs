@@ -126,6 +126,12 @@ Saving needs a second key, `X-Admin-Key`, on top of the shared `X-API-Key`.
 - The CRM server keeps the same value in its own secret store and sends it as the `X-Admin-Key` header.
 - **Never** put it in the browser, the CRM frontend bundle, the mobile app, a repository or a log. The CRM frontend calls the CRM server, and the CRM server calls the chat server.
 
+**What the CRM server does.** The CRM server has its own endpoint for the screen's save (for example `POST /admin/cs-hours`) and forwards the week to the chat server:
+
+- It first checks that the caller is a logged-in CRM admin who may change the hours. The chat server cannot do this check: it only sees the two keys, never the person.
+- It sends the seven days to `PUT /api/chats/crm/cs-hours` with `X-API-Key` and `X-Admin-Key`, and gives the answer back to the screen: `200`, or the `400` `message`. A `401` or `403` from the chat server means a key is missing or wrong on one of the two servers: log it and show admin a general error, not the details.
+- The chat server does not record who saved the week. If the CRM needs to know who changed the hours and when, the CRM server writes that record.
+
 **When it is not set.** An empty or missing `CHAT_ADMIN_API_KEY` turns saving off: every save is answered `403` and nothing is written. There is no open mode for this key. Reading, and the automatic reply, are not affected.
 
 **Changing it.** Change the value in the server's `.env`, run `docker compose up -d` so the app picks it up, then change it on the CRM server. Saves fail with `401` in between.

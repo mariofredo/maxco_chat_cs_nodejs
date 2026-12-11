@@ -1,5 +1,6 @@
-// Only looks at the chats it creates. The five off-hours settings are saved
-// before and put back after.
+// Only looks at the chats it creates. The off-hours settings it changes are
+// saved before and put back after. The reply per country code: see
+// reply-language.test.ts.
 import { after, before, beforeEach, describe, test } from "node:test";
 import assert from "node:assert/strict";
 import type { RowDataPacket } from "mysql2";
@@ -19,18 +20,25 @@ after(() => pool.end());
 const { io, emitted } = fakeIO();
 setIO(io);
 
-const KEYS = ["off_hours_reply_enabled", "cs_open_time", "cs_close_time", "cs_open_days", "off_hours_reply_message"];
+const KEYS = [
+  "off_hours_reply_enabled",
+  "cs_open_time",
+  "cs_close_time",
+  "cs_open_days",
+  "off_hours_reply_message",
+  "off_hours_reply_message_en_us",
+];
 
 /**
  * CS open for one minute a day, about twelve hours away from now: closed now,
- * and the closed period started less than a day ago, whenever the suite runs.
+ * whenever the suite runs.
  */
 function closedNow(): OffHoursSettings {
   const wibMinute = Math.floor(Date.now() / 60000 + 7 * 60) % 1440;
   const openMinutes = (wibMinute + 720) % 1439;
   return {
     hours: { openMinutes, closeMinutes: openMinutes + 1, openDays: [1, 2, 3, 4, 5, 6, 7] },
-    message: "test off hours",
+    messages: { default: "test off hours" },
   };
 }
 
@@ -63,6 +71,7 @@ describe("automatic reply outside CS hours", { skip: !hasDb && "MYSQLDATABASE no
   before(async () => {
     await cleanupTestChats();
     await runSqlFile("deploy/sql/13_dbchanges_202612071000.sql");
+    await runSqlFile("deploy/sql/14_dbchanges_202612081000.sql");
     const [rows] = await pool.query<RowDataPacket[]>(
       "SELECT config_key, config_value FROM list_chat_config WHERE config_key IN (?)",
       [KEYS],
@@ -97,36 +106,23 @@ describe("automatic reply outside CS hours", { skip: !hasDb && "MYSQLDATABASE no
     assert.deepEqual(emitted[0]!.payload.metadata, { type: "off_hours" });
   });
 
-  test("second message in the same period gets no reply", async () => {
-    const id = await insertChat({ tag: "oh-twice" });
+  test("every customer message in a closed period gets a reply", async () => {
+    const id = await insertChat({ tag: "oh-every" });
     const settings = closedNow();
-    assert.equal(await sendOffHoursReply(trigger(id, "oh-twice"), { settings }), true);
-    assert.equal(await sendOffHoursReply(trigger(id, "oh-twice"), { settings }), false);
-    assert.equal((await offHoursMessages(id)).length, 1);
-  });
-
-  test("a reply from an earlier period does not count", async () => {
-    const id = await insertChat({ tag: "oh-earlier", minutesAgo: 2000 });
-    await pool.query(
-      `INSERT INTO list_messages
-         (chat_id, sender_type, sender_id, sender_name, message, content_type, metadata, created_at)
-       VALUES (?, 'system', 'system', 'Maxco Customer Support', 'old', 1, JSON_OBJECT('type', 'off_hours'),
-               NOW() - INTERVAL 1500 MINUTE)`,
-      [id],
-    );
-    assert.equal(await sendOffHoursReply(trigger(id, "oh-earlier"), { settings: closedNow() }), true);
+    assert.equal(await sendOffHoursReply(trigger(id, "oh-every"), { settings }), true);
+    assert.equal(await sendOffHoursReply(trigger(id, "oh-every"), { settings }), true);
     assert.equal((await offHoursMessages(id)).length, 2);
   });
 
-  test("two calls at once store one reply", async () => {
-    const id = await insertChat({ tag: "oh-race" });
+  test("three customer messages at once get three replies", async () => {
+    const id = await insertChat({ tag: "oh-burst" });
     const settings = closedNow();
-    const results = await Promise.all([
-      sendOffHoursReply(trigger(id, "oh-race"), { settings }),
-      sendOffHoursReply(trigger(id, "oh-race"), { settings }),
-    ]);
-    assert.deepEqual([...results].sort(), [false, true]);
-    assert.equal((await offHoursMessages(id)).length, 1);
+    const results = await Promise.all(
+      [1, 2, 3].map(() => sendOffHoursReply(trigger(id, "oh-burst"), { settings })),
+    );
+    assert.deepEqual(results, [true, true, true]);
+    assert.equal((await offHoursMessages(id)).length, 3);
+    assert.equal(emitted.length, 3);
   });
 
   test("reply follows a message moved to a new ticket", async () => {
@@ -169,7 +165,7 @@ describe("automatic reply outside CS hours", { skip: !hasDb && "MYSQLDATABASE no
     const mondayNoon = new Date("2026-12-07T12:00:00+07:00");
 
     assert.equal(
-      await sendOffHoursReply(trigger(id, "oh-open"), { now: mondayNoon, settings: { hours: shipped, message: "x" } }),
+      await sendOffHoursReply(trigger(id, "oh-open"), { now: mondayNoon, settings: { hours: shipped, messages: { default: "x" } } }),
       false,
     );
     assert.equal(await sendOffHoursReply(trigger(id, "oh-open"), { settings: null }), false);
@@ -187,13 +183,12 @@ describe("automatic reply outside CS hours", { skip: !hasDb && "MYSQLDATABASE no
     assert.equal(await readOffHoursSettings(), null);
 
     await setConfig({ off_hours_reply_enabled: "1" });
-    assert.deepEqual(await readOffHoursSettings(), {
-      hours: { openMinutes: 480, closeMinutes: 1380, openDays: [1, 2, 3, 4, 5] },
-      message: DEFAULT_OFF_HOURS_MESSAGE,
-    });
+    const settings = await readOffHoursSettings();
+    assert.deepEqual(settings?.hours, { openMinutes: 480, closeMinutes: 1380, openDays: [1, 2, 3, 4, 5] });
+    assert.equal(settings?.messages.id_ID, DEFAULT_OFF_HOURS_MESSAGE);
   });
 
-  test("blank message turns the feature off", async (t) => {
+  test("blank English and Indonesian messages turn the feature off", async (t) => {
     const warn = t.mock.method(console, "warn", () => {});
     await setConfig({
       off_hours_reply_enabled: "1",
@@ -201,6 +196,7 @@ describe("automatic reply outside CS hours", { skip: !hasDb && "MYSQLDATABASE no
       cs_close_time: "23:00",
       cs_open_days: "1,2,3,4,5",
       off_hours_reply_message: "  ",
+      off_hours_reply_message_en_us: "",
     });
     assert.equal(await readOffHoursSettings(), null);
     assert.equal(warn.mock.callCount(), 1);

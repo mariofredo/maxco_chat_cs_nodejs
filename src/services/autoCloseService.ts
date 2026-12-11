@@ -2,6 +2,7 @@ import type { ResultSetHeader, RowDataPacket } from "mysql2";
 import { pool } from "../config/db.js";
 import { getIO } from "../sockets/io.js";
 import {
+  AUTO_CLOSE_MESSAGE_KEYS,
   AUTO_CLOSE_WINDOW_MINUTES,
   DEFAULT_AUTO_CLOSE_MESSAGE,
   SYSTEM_SENDER_ID,
@@ -12,6 +13,7 @@ import {
 import { getChatById } from "./chatService.js";
 import { sendChatPush } from "./pushService.js";
 import { CS_PUSH_TITLE } from "../utils/pushTitle.js";
+import { REPLY_LANGUAGES, type ReplyTexts, pickReplyText } from "../utils/replyLanguage.js";
 
 /**
  * Idle rule of a Customer Support chat, shared by the candidate query and the
@@ -66,15 +68,27 @@ export async function getAutoCloseMinutes(): Promise<number> {
   }
 }
 
-/** `auto_close_message`; the default text when missing, blank or unreadable. */
-export async function getAutoCloseTemplate(): Promise<string> {
+/**
+ * The close message per country code (`auto_close_message` is en_US, see
+ * AUTO_CLOSE_MESSAGE_KEYS). `default`, the built-in English text, is used
+ * when even `auto_close_message` is missing or blank, or nothing can be read.
+ */
+export async function getAutoCloseTemplates(): Promise<ReplyTexts> {
+  const templates: ReplyTexts = { default: DEFAULT_AUTO_CLOSE_MESSAGE };
   try {
-    const value = await readChatConfig("auto_close_message");
-    return value && value.trim() ? value : DEFAULT_AUTO_CLOSE_MESSAGE;
+    const [rows] = await pool.query<RowDataPacket[]>(
+      "SELECT config_key, config_value FROM list_chat_config WHERE config_key IN (?)",
+      [Object.values(AUTO_CLOSE_MESSAGE_KEYS)],
+    );
+    const config = new Map(rows.map((row) => [String(row.config_key), row.config_value]));
+    for (const language of REPLY_LANGUAGES) {
+      const value = config.get(AUTO_CLOSE_MESSAGE_KEYS[language]);
+      if (value !== undefined && value !== null) templates[language] = String(value);
+    }
   } catch (err) {
-    console.warn("Failed to read chat config 'auto_close_message', using the default text.", err);
-    return DEFAULT_AUTO_CLOSE_MESSAGE;
+    console.warn("Failed to read the auto-close messages, using the default text.", err);
   }
+  return templates;
 }
 
 /** Ids of the Customer Support chats that match the idle rule now. */
@@ -97,7 +111,7 @@ export async function findAutoCloseCandidates(minutes: number): Promise<number[]
  * message carries the close time as created_at, so it sorts before the
  * "ticket closed" marker the app draws at closed_at.
  */
-export async function closeIdleChat(chatId: number, minutes: number, template: string): Promise<boolean> {
+export async function closeIdleChat(chatId: number, minutes: number, templates: ReplyTexts): Promise<boolean> {
   const metadata = { type: "auto_close" };
   let text: string;
   let messageId: number;
@@ -116,11 +130,12 @@ export async function closeIdleChat(chatId: number, minutes: number, template: s
       return false;
     }
 
-    const [chatRows] = await conn.query<RowDataPacket[]>(
-      "SELECT user_name FROM list_chats WHERE id = ?",
-      [chatId],
-    );
-    text = renderAutoCloseMessage(template, { name: chatRows[0]?.user_name, minutes });
+    // SELECT *: a database without user_country_code (before
+    // dbchanges_202612081000) still closes chats, in English.
+    const [chatRows] = await conn.query<RowDataPacket[]>("SELECT * FROM list_chats WHERE id = ?", [chatId]);
+    // The message is in the chat's language (English without a known code).
+    const picked = pickReplyText(chatRows[0]?.user_country_code, templates);
+    text = renderAutoCloseMessage(picked.text, { name: chatRows[0]?.user_name, minutes, language: picked.language });
 
     const [inserted] = await conn.query<ResultSetHeader>(
       `INSERT INTO list_messages
@@ -180,12 +195,12 @@ export async function runAutoClose(): Promise<number> {
   const minutes = await getAutoCloseMinutes();
   if (minutes <= 0) return 0;
 
-  const template = await getAutoCloseTemplate();
+  const templates = await getAutoCloseTemplates();
   const candidates = await findAutoCloseCandidates(minutes);
   let closed = 0;
   for (const chatId of candidates) {
     try {
-      if (await closeIdleChat(chatId, minutes, template)) closed++;
+      if (await closeIdleChat(chatId, minutes, templates)) closed++;
     } catch (err) {
       console.error(`auto-close: failed to close chat ${chatId}:`, err);
     }

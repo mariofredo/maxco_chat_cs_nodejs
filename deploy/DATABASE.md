@@ -79,6 +79,7 @@ Customer Service chats after old ones are closed).
 | `closed_at` | `timestamp` | yes | NULL | When the chat was closed. NULL while open. |
 | `department_id` | `int` | yes | NULL | Not used by the current app (§5). |
 | `sales_chat_key` | `varchar(100)` | yes | generated | Computed by the database: `user_id` when `category_id = 3` and `status = 'active'`, otherwise NULL (`STORED`). Its unique key allows one **active** Inside Sales chat per member; closed ones are kept as history. Never insert or update it (§4). |
+| `user_country_code` | `varchar(10)` | yes | NULL | The member's country code from their latest message: `id_ID`, `en_US`, `zh_CN` or `zh_HK`. It sets the language of the automatic messages in this chat (§3, `list_chat_config`). NULL (an app that does not send it yet): English. |
 
 Keys and indexes:
 
@@ -226,12 +227,20 @@ chats and messages. The app uses the numbers directly, so keep the IDs exactly a
 |---|---|---|
 | `max_waiting_minutes` | `120` | A `pending` or `active` chat whose last CS / Sales message is older than this many minutes, or that has no CS / Sales message yet, shows in the CRM's waiting list instead of its active list. |
 | `auto_close_minutes` | `10` | `0` = off. Above `0`: a Customer Support chat whose last message is from CS and is at least this many minutes old (and at most this + 60) is closed automatically with a `system` message. Read every minute, no restart needed. |
-| `auto_close_message` | `Hi {name}, since we haven't received …` | Text of that automated message; `{name}` = member name, `{minutes}` = `auto_close_minutes`. At most 255 characters. |
-| `off_hours_reply_enabled` | `0` | `1` = on, anything else = off. On: a member message in a Customer Support chat while CS is closed gets `off_hours_reply_message` as a `system` message, once per closed period per chat. Read on every message, no restart needed. |
+| `auto_close_message` | `Hi {name}, since we haven't received …` | Text of that automated message (English: `en_US`, and every chat without a known country code); `{name}` = member name, `{minutes}` = `auto_close_minutes`. At most 255 characters. |
+| `auto_close_message_id_id` | `Halo {name}, karena kami belum menerima …` | The same message for `user_country_code` `id_ID`. Empty = `auto_close_message`. |
+| `auto_close_message_zh_cn` | `{name}，您好！由于我们在过去 …` | The same message for `zh_CN` (Simplified Chinese). Empty = `auto_close_message`. |
+| `auto_close_message_zh_hk` | `{name}，您好！由於我們在過去 …` | The same message for `zh_HK` (Traditional Chinese). Empty = `auto_close_message`. |
+| `off_hours_reply_enabled` | `1` | `1` = on, anything else = off. On: every member message in a Customer Support chat while CS is closed gets `off_hours_reply_message` as a `system` message. Read on every message, no restart needed. |
 | `cs_open_time` | `08:00` | Customer Support opens, WIB (UTC+7), `HH:MM`. |
-| `cs_close_time` | `23:00` | Customer Support closes, WIB, `HH:MM`; must be later than `cs_open_time`. A closed period runs from an open day's close time to the next open day's open time (Friday 23:00 to Monday 08:00 is one). |
+| `cs_close_time` | `23:00` | Customer Support closes, WIB, `HH:MM`; must be later than `cs_open_time`. |
 | `cs_open_days` | `1,2,3,4,5` | Days CS is open, ISO weekdays (1 = Monday … 7 = Sunday), comma separated. Holidays are not known. A missing or invalid hours value switches the reply off (warning in the log). |
-| `off_hours_reply_message` | `Halo, terima kasih telah menghubungi Customer Support Maxco Futures. …` | Text of that automatic reply. It states the hours, so change it when the hours change. At most 255 characters; empty = off. |
+| `off_hours_reply_message` | `Halo, terima kasih telah menghubungi Customer Support Maxco Futures. …` | Text of that automatic reply for `user_country_code` `id_ID` (Indonesian). It states the hours, so change it when the hours change. At most 255 characters. |
+| `off_hours_reply_message_en_us` | `Hello, thank you for contacting Maxco Futures Customer Support. …` | The same reply for `en_US` and for every chat without a known country code. Empty = `off_hours_reply_message`; both empty = off. |
+| `off_hours_reply_message_zh_cn` | `您好，感谢您联系 Maxco Futures 客服。…` | The same reply for `zh_CN` (Simplified Chinese). Empty = `off_hours_reply_message_en_us`. |
+| `off_hours_reply_message_zh_hk` | `您好，感謝您聯絡 Maxco Futures 客戶服務。…` | The same reply for `zh_HK` (Traditional Chinese). Empty = `off_hours_reply_message_en_us`. |
+
+The off-hours replies state the hours: change all four when the hours change.
 
 ---
 

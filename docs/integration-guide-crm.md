@@ -209,21 +209,38 @@ Settings live in `list_chat_config` and apply without a restart:
 
 #### Automatic reply outside Customer Support hours
 
-When a user writes to Customer Support while CS is closed, the server stores a second kind of automated message right after the user's message and sends it as `new_message` to `chat_<id>` (plus `user_<userId>` when the message was moved to a new ticket), with `sender_type: "system"`, `sender_id: "system"`, `sender_name: "Maxco Customer Support"`, `metadata: { "type": "off_hours" }`. It is sent once per closed period per chat (Friday 23.00 to Monday 08.00 is one period).
+Backend: image `maxco-chat-cs:1.1.4`, with SQL file 13 (`13_dbchanges_202612071000.sql`).
+
+When a user writes to Customer Support while CS is closed, the server stores a second kind of automated message right after the user's message and sends it as `new_message` to `chat_<id>` (plus `user_<userId>` when the message was moved to a new ticket), with `sender_type: "system"`, `sender_id: "system"`, `sender_name: "Maxco Customer Support"`, `metadata: { "type": "off_hours" }`. It is sent after every message the user writes while CS is closed.
 
 - Render it like the automated close message. It is not a CS reply: the chat stays in **Waiting** (or Assigned) as before, and CS answers it in the next working hours. It shows as `last_message` of the row.
 - The ticket stays open; no other event is sent.
-- It ships switched off. The backend switches it on once the app and the CRM confirm they render every `system` message, whatever its `metadata.type`.
+- It ships switched on. Render every `system` message, whatever its `metadata.type`.
 
 Settings (`list_chat_config`, read on every user message, no restart):
 
 | Key | Value |
 |---|---|
-| `off_hours_reply_enabled` | `1` = on, anything else = off. Ships as `0`. |
+| `off_hours_reply_enabled` | `1` = on, anything else = off. Ships as `1`. |
 | `cs_open_time` | `08:00`: CS opens, WIB, `HH:MM`. |
 | `cs_close_time` | `23:00`: CS closes, WIB, `HH:MM`. |
 | `cs_open_days` | `1,2,3,4,5`: ISO weekdays, 1 = Monday. Holidays are not known. |
 | `off_hours_reply_message` | the reply text. It states the hours, so change it when the hours change. Max 255 characters. |
+
+#### Language of the automated messages
+
+Backend: image `maxco-chat-cs:1.1.4`, with SQL file 14 (`14_dbchanges_202612081000.sql`).
+
+The app sends the user's country code with each message; the server keeps the latest on the chat as `chat_data.user_country_code` (`id_ID`, `en_US`, `zh_CN`, `zh_HK`, or `null` before the app sends it) and writes the automated close message and the off-hours reply in that language. No code: English. The CRM does not send anything new; it may show the code next to the user's name.
+
+| Code | Close message | Off-hours reply |
+|---|---|---|
+| `en_US`, and no code | `auto_close_message` | `off_hours_reply_message_en_us` |
+| `id_ID` | `auto_close_message_id_id` | `off_hours_reply_message` |
+| `zh_CN` | `auto_close_message_zh_cn` | `off_hours_reply_message_zh_cn` |
+| `zh_HK` | `auto_close_message_zh_hk` | `off_hours_reply_message_zh_hk` |
+
+An empty text falls back to the English one. The off-hours texts state the hours: change all four with them.
 
 ### 9.2 New ticket
 

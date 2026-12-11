@@ -204,7 +204,9 @@ The feature ships switched on (`auto_close_minutes = 10`). Release this app vers
 
 #### Automatic reply outside Customer Support hours
 
-When a user writes to Customer Support while CS is closed (Monday–Friday 08.00–23.00 WIB in the shipped settings), the server answers right after the user's message with a second kind of automated message. It is sent once per closed period per chat: Friday 23.00 to Monday 08.00 is one period, so a user who writes on Friday night and again on Saturday gets it once.
+Backend: image `maxco-chat-cs:1.1.4`, with SQL file 13 (`13_dbchanges_202612071000.sql`).
+
+When a user writes to Customer Support while CS is closed (Monday–Friday 08.00–23.00 WIB in the shipped settings), the server answers right after the user's message with a second kind of automated message. It is sent after every message the user writes while CS is closed, so a user who writes three times gets three of them.
 
 ```json
 { "sender_type": "system", "sender_id": "system", "sender_name": "Maxco Customer Support",
@@ -214,7 +216,22 @@ When a user writes to Customer Support while CS is closed (Monday–Friday 08.00
 
 - It goes to the same rooms as the user's message: `chat_<id>`, plus `user_<userId>` when the message was moved to a new ticket (9.2). A push notification titled "Customer Support" carries the same text.
 - The ticket stays open; nothing else happens. Draw it as the **Automated message** bubble, like the automated close message. It also appears in chat history and as `last_message`.
-- It ships switched off. The backend switches it on once this app version renders every `system` message, whatever its `metadata.type`.
+- It ships switched on. Render every `system` message, whatever its `metadata.type`.
+
+#### Language of the automated messages
+
+Backend: image `maxco-chat-cs:1.1.4`, with SQL file 14 (`14_dbchanges_202612081000.sql`).
+
+Add the user's country code to every `send_message` the user sends, as `country_code`: `id_ID`, `en_US`, `zh_CN` or `zh_HK` (the app language).
+
+```json
+{ "chat_id": 10, "sender_id": "12345", "sender_type": "user", "sender_name": "Budi",
+  "content_type": 1, "message": "Halo", "country_code": "id_ID" }
+```
+
+- The server keeps the latest code on the chat (`chat_data.user_country_code`) and writes the automated close message and the off-hours reply of that chat in its language: `id_ID` Indonesian, `en_US` English, `zh_CN` Simplified Chinese, `zh_HK` Traditional Chinese.
+- No code, or any other value: English. A message without `country_code` keeps the code the chat already has, so after a language change send the new code with the next message.
+- Nothing else changes; the messages arrive as before (`sender_type: "system"`).
 
 ### 9.2 New ticket
 

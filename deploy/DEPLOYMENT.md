@@ -24,8 +24,8 @@ deploy/
 ├── sql/
 │   ├── 01_schema.sql             # base schema (required, run first)
 │   └── 02_migrations.sql         # subsequent schema changes (run second)
-└── maxco-chat-cs_1.1.3_linux-amd64.tar (+ .sha256)   # for Intel/AMD 64-bit servers
-    maxco-chat-cs_1.1.3_linux-arm64.tar (+ .sha256)   # for ARM64 servers (e.g. Graviton)
+└── maxco-chat-cs_1.1.4_linux-amd64.tar (+ .sha256)   # for Intel/AMD 64-bit servers
+    maxco-chat-cs_1.1.4_linux-arm64.tar (+ .sha256)   # for ARM64 servers (e.g. Graviton)
 ```
 
 If the client has their own registry, the image can be pushed and pulled instead — see §9.
@@ -49,14 +49,14 @@ If the client has their own registry, the image can be pushed and pulled instead
 
 ```bash
 # 1. In this folder:
-sha256sum -c maxco-chat-cs_1.1.3_linux-amd64.tar.sha256   # (macOS: shasum -a 256 -c ...)
+sha256sum -c maxco-chat-cs_1.1.4_linux-amd64.tar.sha256   # (macOS: shasum -a 256 -c ...)
 
 # 2. If the client already has MySQL, fill in .env first, then run the sql/ files (§5)
 cp .env.example .env && nano .env
 ./run-sql.sh
 
 # 3. Install (automatically docker load + compose up + health wait)
-IMAGE_TAR=maxco-chat-cs_1.1.3_linux-amd64.tar ./install.sh
+IMAGE_TAR=maxco-chat-cs_1.1.4_linux-amd64.tar ./install.sh
 
 # If the client has no MySQL yet, one command for app + database:
 cp .env.example .env && nano .env
@@ -79,7 +79,7 @@ was loaded earlier. On ARM64 servers use the `linux-arm64` file name.
 
 > [!IMPORTANT]
 > When you run it with `sudo`, write `IMAGE_TAR=...` **after** `sudo`:
-> `sudo IMAGE_TAR=maxco-chat-cs_1.1.3_linux-arm64.tar ./install.sh`.
+> `sudo IMAGE_TAR=maxco-chat-cs_1.1.4_linux-arm64.tar ./install.sh`.
 > A variable written before `sudo` (`IMAGE_TAR=... sudo ./install.sh`) is dropped by `sudo`;
 > `install.sh` then prints `IMAGE_TAR not set` and chooses by CPU as above.
 
@@ -89,8 +89,8 @@ was loaded earlier. On ARM64 servers use the `linux-arm64` file name.
 
 ```bash
 # a. Load the image
-docker load -i maxco-chat-cs_1.1.3_linux-amd64.tar
-docker image inspect maxco-chat-cs:1.1.3 --format 'arch={{.Architecture}} version={{index .Config.Labels "org.opencontainers.image.version"}}'
+docker load -i maxco-chat-cs_1.1.4_linux-amd64.tar
+docker image inspect maxco-chat-cs:1.1.4 --format 'arch={{.Architecture}} version={{index .Config.Labels "org.opencontainers.image.version"}}'
 
 # b. Configuration
 cp .env.example .env && nano .env
@@ -123,16 +123,16 @@ DRY_RUN=1 ./run-sql.sh    # shows what would run, changes nothing
 - **New, empty database:** runs every file in `sql/` in name order.
 - **Database that already has data** (an upgrade, or one that stopped halfway): checks which file
   changes are already there, and runs only the missing files, then `11_dbchanges_202611161515.sql`,
-  `12_dbchanges_202611241200.sql` and `13_dbchanges_202612071000.sql` (safe to repeat). `07` is an empty placeholder and is skipped.
+  `12_dbchanges_202611241200.sql`, `13_dbchanges_202612071000.sql` and `14_dbchanges_202612081000.sql` (safe to repeat). `07` is an empty placeholder and is skipped.
   Running the script again is safe.
 - **No backup by default.** While its unique index is missing, `11` merges duplicate inside sales chats
   (it deletes the extra chats after moving their messages), so back the database up first: your own
   backup, or `NO_BACKUP=0 ./run-sql.sh`, which dumps it to `../backup-maxco_chat_im-<time>.sql` before
   anything changes (`BACKUP_DIR` changes the folder).
 - **A file that is half applied** stops the script before anything changes.
-- It stops at the first file that fails, and ends with the table count (7) and the file 11, 12 and 13
-  checks (`1  1  RESTRICT  0`, `1  1  0` and `5`; `NO ACTION` in place of `RESTRICT` means the same and is
-  fine).
+- It stops at the first file that fails, and ends with the table count (7) and the file 11, 12, 13 and 14
+  checks (`1  1  RESTRICT  0`, `1  1  0`, `5` and `1  6`; `NO ACTION` in place of `RESTRICT` means the same
+  and is fine).
 - `YES=1` skips the question. `./run-sql.sh sql/<file>.sql ...` runs exactly the files given, in that
   order.
 - **Database user:** the files need `CREATE`, `ALTER`, `INDEX`, `REFERENCES`, `CREATE TEMPORARY TABLES`,
@@ -156,7 +156,7 @@ With a `mysql` client on the machine, the same by hand (empty database):
 
 ```bash
 for f in sql/*.sql; do echo "== $f"; mysql -h <MYSQLHOST> -u <MYSQLUSER> -p < "$f" || break; done
-# the order comes from the file names: 01_schema, 02_migrations, 03..13_dbchanges
+# the order comes from the file names: 01_schema, 02_migrations, 03..14_dbchanges
 # `|| break` stops at the first file that fails, so the next ones never run on half-built tables
 ```
 
@@ -173,7 +173,7 @@ Important notes:
   client uses a different name, change it in `.env` **and in every `sql/` file** before the first run
   (`sed -i 's/maxco_chat_im/<NAME>/g' sql/*.sql`; on macOS `sed -i ''`). Changing only `01_schema.sql`
   makes `02_migrations.sql` fail with `ERROR 1049 (42000) ... Unknown database 'maxco_chat_im'`.
-- Except `11_dbchanges_202611161515.sql`, `12_dbchanges_202611241200.sql` and `13_dbchanges_202612071000.sql`, no file is **idempotent** — run them once against an empty database, in file-name order.
+- Except `11_dbchanges_202611161515.sql`, `12_dbchanges_202611241200.sql`, `13_dbchanges_202612071000.sql` and `14_dbchanges_202612081000.sql`, no file is **idempotent** — run them once against an empty database, in file-name order.
   For an **existing** database, request the incremental migration files (in the source repo: the
   `sql/dbchanges_*.sql` folder). `sql/dbchanges_202611161515.sql` (the same file as `11_dbchanges_202611161515.sql`) is required for
   databases that already run the app: it removes the duplicate inside sales chats (category 3) that
@@ -225,14 +225,27 @@ Important notes:
 - `13_dbchanges_202612071000.sql` (source repo: `sql/dbchanges_202612071000.sql`) adds the Customer Support
   hours (`cs_open_time` 08:00, `cs_close_time` 23:00, `cs_open_days` 1,2,3,4,5, WIB) and the automatic
   reply a member gets when they write to Customer Support while it is closed (`off_hours_reply_message`,
-  once per closed period per chat). It **ships switched off** (`off_hours_reply_enabled = 0`) and is safe
-  to run more than once (it never overwrites a value already set). By hand:
+  sent after every such message). It **ships switched on** (`off_hours_reply_enabled = 1`) and is safe
+  to run more than once (it never overwrites a value already set, so a database that already has the
+  switch keeps it). By hand:
   `mysql -h <MYSQLHOST> -u <MYSQLUSER> -p < sql/13_dbchanges_202612071000.sql`; the last line it prints
-  should read `5`. Switch the reply on only after the app and the CRM show every `system` message,
-  whatever its `metadata.type`; no restart is needed:
+  should read `5`. The app and the CRM must show every `system` message, whatever its `metadata.type`.
+  Check the switch, and turn the reply on where it reads `0` (off again with `'0'`); no restart is needed:
   ```sql
+  SELECT config_value FROM list_chat_config WHERE config_key = 'off_hours_reply_enabled';
   UPDATE list_chat_config SET config_value = '1' WHERE config_key = 'off_hours_reply_enabled';
   ```
+- `14_dbchanges_202612081000.sql` (source repo: `sql/dbchanges_202612081000.sql`) writes the automatic
+  messages (auto-close and off-hours) in the member's language. It adds the column
+  `list_chats.user_country_code`, where the server keeps the country code the app sends with each message
+  (`id_ID`, `en_US`, `zh_CN` or `zh_HK`), and six texts: `auto_close_message_id_id`, `_zh_cn`, `_zh_hk`
+  and `off_hours_reply_message_en_us`, `_zh_cn`, `_zh_hk` (the existing `auto_close_message` is the
+  English close message, `off_hours_reply_message` the Indonesian reply). A chat without a known code
+  gets English. Until it runs, the app works as before: the code is not kept (a warning in the log per
+  message), the close message is English and the off-hours reply Indonesian. It deletes nothing, never
+  overwrites a value already set, and is safe to run more than once. By hand:
+  `mysql -h <MYSQLHOST> -u <MYSQLUSER> -p < sql/14_dbchanges_202612081000.sql`; the last line it prints
+  should read `1  6`. The off-hours texts state the hours: change all four when the hours change.
 - `01_schema.sql` already includes the **required seed** rows for `list_content_type` (id 1 = Text, 2 = File).
   Without them, messages fail to save (foreign key) and the CRM message list stays empty.
   `05_dbchanges_202610161456.sql` seeds chat category 3 (Inside Sales); without it the client app
@@ -256,7 +269,7 @@ Important notes:
 | `MYSQLDATABASE` | yes | `maxco_chat_im` | Must match the database name in `01_schema.sql` |
 | `PORT` | no | `3000` | Port inside the container |
 | `APP_PORT` | no | `3000` | Port exposed on the server (used by the CRM) |
-| `APP_IMAGE` | no | `maxco-chat-cs:1.1.3` | Image tag used by compose |
+| `APP_IMAGE` | no | `maxco-chat-cs:1.1.4` | Image tag used by compose |
 | `CHAT_API_KEY` | recommended | `openssl rand -hex 32` | Protects REST + Socket.IO with a static API key (§6 note below). Empty = open mode (development) |
 | `TZ` | no | `Asia/Jakarta` | Container timezone, for log times only. API times are always UTC |
 | `PRESENCE_GRACE_SECONDS` | no | `10` | Seconds before a disconnected CRM/app socket is shown offline (online status of CS and users). `0` = no waiting |
@@ -384,18 +397,18 @@ If the client needs domain restrictions, contact us for a custom build.
 
 ```bash
 # vendor (needs docker login access to the client's registry)
-docker push <client-registry>/maxco-chat-cs:1.1.3
+docker push <client-registry>/maxco-chat-cs:1.1.4
 
 # client
-docker pull <client-registry>/maxco-chat-cs:1.1.3
-# then set APP_IMAGE=<client-registry>/maxco-chat-cs:1.1.3 in .env
+docker pull <client-registry>/maxco-chat-cs:1.1.4
+# then set APP_IMAGE=<client-registry>/maxco-chat-cs:1.1.4 in .env
 ```
 
 If a single multi-arch tag is preferred (the registry picks the right one for the server CPU):
 
 ```bash
 docker buildx build --platform linux/amd64,linux/arm64 \
-  -t <client-registry>/maxco-chat-cs:1.1.3 --push .
+  -t <client-registry>/maxco-chat-cs:1.1.4 --push .
 ```
 
 ---
@@ -409,7 +422,7 @@ docker buildx build --platform linux/amd64,linux/arm64 \
     tar czf /backup/uploads-$(date +%F).tar.gz -C /data .
   ```
 - **Database** is backed up separately by the client (e.g. `mysqldump maxco_chat_im`); the application stores nothing else.
-- **Upgrade**: `docker load -i maxco-chat-cs_1.1.3_linux-amd64.tar`, update `APP_IMAGE` in `.env`,
+- **Upgrade**: `docker load -i maxco-chat-cs_1.1.4_linux-amd64.tar`, update `APP_IMAGE` in `.env`,
   then `docker compose up -d`. A few seconds of downtime; `restart: unless-stopped` brings the container back up.
   When the new package has new `sql/` files and the client runs their own MySQL, run them first with
   the app stopped (§5, **Upgrade**).
@@ -423,7 +436,7 @@ docker buildx build --platform linux/amd64,linux/arm64 \
 | Symptom | Cause & action |
 |---|---|
 | `exec format error` during `docker compose up` | Image architecture does not match the server → use the matching amd64/arm64 tar |
-| `The requested image's platform (linux/amd64) does not match the detected host platform (linux/arm64/v8)` (or the reverse) | The other CPU's image was loaded, e.g. by an older `install.sh` run as `IMAGE_TAR=... sudo ./install.sh` (sudo drops the variable). Current `install.sh` replaces it by itself: `sudo ./install.sh`. With an older `install.sh`: `sudo docker compose down`, `sudo docker rmi maxco-chat-cs:1.1.3`, then `sudo IMAGE_TAR=maxco-chat-cs_1.1.3_linux-arm64.tar ./install.sh` |
+| `The requested image's platform (linux/amd64) does not match the detected host platform (linux/arm64/v8)` (or the reverse) | The other CPU's image was loaded, e.g. by an older `install.sh` run as `IMAGE_TAR=... sudo ./install.sh` (sudo drops the variable). Current `install.sh` replaces it by itself: `sudo ./install.sh`. With an older `install.sh`: `sudo docker compose down`, `sudo docker rmi maxco-chat-cs:1.1.4`, then `sudo IMAGE_TAR=maxco-chat-cs_1.1.4_linux-arm64.tar ./install.sh` |
 | Container restarts repeatedly, MySQL `ECONNREFUSED` / `ETIMEDOUT` in logs | Wrong `MYSQLHOST` (from inside a container, `localhost` means the container itself) or MySQL refuses connections from the container IP → use `host.docker.internal` with `extra_hosts: host-gateway` |
 | `ER_NO_SUCH_TABLE list_chats` | `01_schema.sql` was not run, or `MYSQLDATABASE` differs from the database name used by the schema |
 | `ER_BAD_FIELD_ERROR sender_name/user_name/admin_name` | `02_migrations.sql` was not run |
@@ -444,7 +457,7 @@ docker buildx build --platform linux/amd64,linux/arm64 \
 
 | Item | Value |
 |---|---|
-| Image | `maxco-chat-cs:1.1.3` (+ amd64/arm64 tar files with their `.sha256`) |
+| Image | `maxco-chat-cs:1.1.4` (+ amd64/arm64 tar files with their `.sha256`) |
 | Port | 3000 (changeable via `PORT`/`APP_PORT`) |
 | Volume | `chat_uploads` → `/app/uploads` |
 | Health check | `GET /healthz` (already enabled in the image and compose file) |

@@ -8,6 +8,7 @@ import { hasDb, runSqlFile } from "./helpers.js";
 after(() => pool.end());
 
 const MIGRATION_13 = "deploy/sql/13_dbchanges_202612071000.sql";
+const MIGRATION_13_HANDOVER = "sql/dbchanges_202612071000.sql";
 const KEYS = ["off_hours_reply_enabled", "cs_open_time", "cs_close_time", "cs_open_days", "off_hours_reply_message"];
 
 async function readConfig(): Promise<Record<string, string>> {
@@ -26,11 +27,19 @@ describe("migration 13: CS hours and off-hours reply settings", { skip: !hasDb &
   });
 
   after(async () => {
-    // Put the switch back as it was; a row this suite created stays at the shipped 0.
+    // Put the switch back as it was; a row this suite created stays at the shipped 1.
     await pool.query("UPDATE list_chat_config SET config_value = ? WHERE config_key = 'off_hours_reply_enabled'", [
-      savedEnabled ?? "0",
+      savedEnabled ?? "1",
     ]);
   });
+
+  for (const file of [MIGRATION_13, MIGRATION_13_HANDOVER]) {
+    test(`${file} adds the switch turned on`, async () => {
+      await pool.query("DELETE FROM list_chat_config WHERE config_key = 'off_hours_reply_enabled'");
+      await runSqlFile(file);
+      assert.equal((await readConfig()).off_hours_reply_enabled, "1");
+    });
+  }
 
   test("file 13 adds the five settings", async () => {
     const last = await runSqlFile(MIGRATION_13);

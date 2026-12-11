@@ -73,6 +73,7 @@ CREATE TABLE `list_chats` (
   `closed_at` timestamp NULL DEFAULT NULL,
   `department_id` int DEFAULT NULL,
   `sales_chat_key` varchar(100) COLLATE utf8mb4_general_ci GENERATED ALWAYS AS ((case when ((`category_id` = 3) and (`status` = _utf8mb4'active')) then `user_id` else NULL end)) STORED,
+  `user_country_code` varchar(10) COLLATE utf8mb4_general_ci DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_list_chats_sales_chat` (`sales_chat_key`),
   KEY `FK_list_chats_list_chat_category` (`category_id`),
@@ -165,13 +166,19 @@ UNLOCK TABLES;
 LOCK TABLES `list_chat_config` WRITE;
 /*!40000 ALTER TABLE `list_chat_config` DISABLE KEYS */;
 INSERT INTO `list_chat_config` (`config_key`, `config_value`, `description`) VALUES ('auto_close_message','Hi {name}, since we haven\'t received a reply from you in the last {minutes} minutes, this chat will now be closed. Please contact us again if you have any further questions.','Automated message when a chat closes automatically. {name} = user name, {minutes} = auto_close_minutes');
+INSERT INTO `list_chat_config` (`config_key`, `config_value`, `description`) VALUES ('auto_close_message_id_id','Halo {name}, karena kami belum menerima balasan dari Anda dalam {minutes} menit terakhir, chat ini akan kami tutup. Silakan hubungi kami kembali jika ada pertanyaan lain.','Automated close message for country code id_ID. {name} = user name, {minutes} = auto_close_minutes. Empty = auto_close_message');
+INSERT INTO `list_chat_config` (`config_key`, `config_value`, `description`) VALUES ('auto_close_message_zh_cn','{name}，您好！由于我们在过去 {minutes} 分钟内未收到您的回复，此聊天将被关闭。如有其他问题，欢迎随时再次联系我们。','Automated close message for country code zh_CN. {name} = user name, {minutes} = auto_close_minutes. Empty = auto_close_message');
+INSERT INTO `list_chat_config` (`config_key`, `config_value`, `description`) VALUES ('auto_close_message_zh_hk','{name}，您好！由於我們在過去 {minutes} 分鐘內未收到您的回覆，此對話將會關閉。如有其他問題，歡迎隨時再次聯絡我們。','Automated close message for country code zh_HK. {name} = user name, {minutes} = auto_close_minutes. Empty = auto_close_message');
 INSERT INTO `list_chat_config` (`config_key`, `config_value`, `description`) VALUES ('auto_close_minutes','10','Minutes without a user reply after an admin message before a Customer Support chat closes automatically. 0 = off');
 INSERT INTO `list_chat_config` (`config_key`, `config_value`, `description`) VALUES ('cs_close_time','23:00','Customer Support closes, WIB, HH:MM');
 INSERT INTO `list_chat_config` (`config_key`, `config_value`, `description`) VALUES ('cs_open_days','1,2,3,4,5','Days Customer Support is open, ISO weekdays: 1 = Monday ... 7 = Sunday');
 INSERT INTO `list_chat_config` (`config_key`, `config_value`, `description`) VALUES ('cs_open_time','08:00','Customer Support opens, WIB, HH:MM');
 INSERT INTO `list_chat_config` (`config_key`, `config_value`, `description`) VALUES ('max_waiting_minutes','120','Waiting threshold in minutes before an active chat moves to the waiting list');
-INSERT INTO `list_chat_config` (`config_key`, `config_value`, `description`) VALUES ('off_hours_reply_enabled','0','Automatic reply to a customer who writes to Customer Support outside CS hours: 1 = on, anything else = off');
-INSERT INTO `list_chat_config` (`config_key`, `config_value`, `description`) VALUES ('off_hours_reply_message','Halo, terima kasih telah menghubungi Customer Support Maxco Futures. Layanan kami tersedia 08.00–23.00 WIB (Senin–Jumat). Saat ini di luar jam operasional — pesan Anda akan dibalas pada jam kerja berikutnya.','Automatic reply, once per closed period, in a Customer Support chat. It states the hours: change it when the hours change');
+INSERT INTO `list_chat_config` (`config_key`, `config_value`, `description`) VALUES ('off_hours_reply_enabled','1','Automatic reply to a customer who writes to Customer Support outside CS hours: 1 = on, anything else = off');
+INSERT INTO `list_chat_config` (`config_key`, `config_value`, `description`) VALUES ('off_hours_reply_message','Halo, terima kasih telah menghubungi Customer Support Maxco Futures. Layanan kami tersedia 08.00–23.00 WIB (Senin–Jumat). Saat ini di luar jam operasional — pesan Anda akan dibalas pada jam kerja berikutnya.','Automatic reply to every customer message in a Customer Support chat outside CS hours. It states the hours: change it when the hours change');
+INSERT INTO `list_chat_config` (`config_key`, `config_value`, `description`) VALUES ('off_hours_reply_message_en_us','Hello, thank you for contacting Maxco Futures Customer Support. Our service is available 08.00–23.00 WIB (Monday–Friday). We are currently outside operating hours — your message will be answered during the next working hours.','Off-hours reply for country code en_US and for chats without a known code. It states the hours: change it when the hours change');
+INSERT INTO `list_chat_config` (`config_key`, `config_value`, `description`) VALUES ('off_hours_reply_message_zh_cn','您好，感谢您联系 Maxco Futures 客服。我们的服务时间为 08.00–23.00 WIB（周一至周五）。目前为非工作时间，您的消息将在下一个工作时间得到回复。','Off-hours reply for country code zh_CN. It states the hours: change it when the hours change. Empty = off_hours_reply_message_en_us');
+INSERT INTO `list_chat_config` (`config_key`, `config_value`, `description`) VALUES ('off_hours_reply_message_zh_hk','您好，感謝您聯絡 Maxco Futures 客戶服務。我們的服務時間為 08.00–23.00 WIB（星期一至星期五）。現在為非辦公時間，您的訊息將於下一個辦公時間獲得回覆。','Off-hours reply for country code zh_HK. It states the hours: change it when the hours change. Empty = off_hours_reply_message_en_us');
 /*!40000 ALTER TABLE `list_chat_config` ENABLE KEYS */;
 UNLOCK TABLES;
 /*!40103 SET TIME_ZONE=@OLD_TIME_ZONE */;

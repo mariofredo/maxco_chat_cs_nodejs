@@ -252,14 +252,13 @@ The CRM reads and saves the Customer Support hours for each weekday. A day has o
 - At least one day is open.
 - The seven days are written together; two saves at the same time leave the last one.
 
-**Admin key.** The save needs two headers: `X-API-Key` (the shared key, when the server has `CHAT_API_KEY` set) and `X-Admin-Key` with the value of `CHAT_ADMIN_API_KEY` from the server's `.env`. The mobile app holds the shared key, so the admin key is what keeps the app from changing the hours. Keep it on the CRM backend only: call the save from the CRM server, never from the browser or the mobile app, and do not put the key in client code. Reading needs only the shared key.
+**Key.** The read and the save need only the shared `X-API-Key` (when the server has `CHAT_API_KEY` set), like every other CRM call. The chat server does not know who is logged in to the CRM: show the screen only to people who may change the hours.
 
 | Status | Meaning |
 |---|---|
 | `200` | Saved. `data.csHours` is the week as stored. |
 | `400` | The week is not valid. `message` names the first problem. Nothing is changed. |
-| `401` | `X-API-Key` or `X-Admin-Key` is missing or wrong. Nothing is changed. |
-| `403` | The server has no `CHAT_ADMIN_API_KEY` (empty), so saving is turned off. Reading still works. |
+| `401` | `X-API-Key` is missing or wrong. Nothing is changed. |
 | `500` | The hours could not be written. Nothing is changed; try again. |
 
 Example, Monday to Friday 08:00 to 23:00, Saturday 09:00 to 13:00, Sunday closed:
@@ -267,7 +266,6 @@ Example, Monday to Friday 08:00 to 23:00, Saturday 09:00 to 13:00, Sunday closed
 ```
 PUT /api/chats/crm/cs-hours
 X-API-Key: <CHAT_API_KEY>
-X-Admin-Key: <CHAT_ADMIN_API_KEY>
 
 { "csHours": [
   { "day": 1, "open": "08:00", "close": "23:00" },

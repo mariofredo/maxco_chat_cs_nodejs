@@ -2,6 +2,8 @@
 
 Repo `maxco_chat_cs_nodejs` · 11 Dec 2026 · builds on [2026-12-07-cs-off-hours-reply-design.md](2026-12-07-cs-off-hours-reply-design.md) and [2026-12-11-off-hours-reply-every-message-design.md](2026-12-11-off-hours-reply-every-message-design.md)
 
+> **Update 14 Dec 2026:** the admin key (`CHAT_ADMIN_API_KEY`, header `X-Admin-Key`) described below was removed before release. The save is guarded by the shared `X-API-Key` only, like every other CRM route. Wherever this document or its plan mentions the admin key, the CRM-server hop or `403`, read it as not built.
+
 ## Intent
 
 The client wants to set the Customer Support days and hours themselves, from the CRM, without a partner running SQL. Each weekday has its own opening and closing time, and a weekday can be marked closed. When the hours change, the automatic off-hours reply must state the new hours by itself.

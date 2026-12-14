@@ -344,7 +344,6 @@
     </div>
     <div class="group">
       <h3>4. Jam Customer Support (WIB)</h3>
-      <label>Admin key <input type="password" id="csAdminKey" placeholder="CHAT_ADMIN_API_KEY (tidak disimpan)" autocomplete="off"></label>
       <div class="cshours" id="csHours">
         <span>Sen</span><label><input type="checkbox" id="csOpen1" checked> Buka</label><input type="time" id="csFrom1" value="08:00"><input type="time" id="csTo1" value="23:00">
         <span>Sel</span><label><input type="checkbox" id="csOpen2" checked> Buka</label><input type="time" id="csFrom2" value="08:00"><input type="time" id="csTo2" value="23:00">
@@ -356,8 +355,7 @@
       </div>
       <div class="btns">
         <button class="btn" data-act="csLoad" title="GET /api/chats/crm/config">Muat dari server</button>
-        <button class="btn primary" data-act="csSave" title="PUT /api/chats/crm/cs-hours (X-API-Key + X-Admin-Key)">Simpan</button>
-        <button class="btn" data-act="csSaveNoAdmin" title="PUT tanpa X-Admin-Key: harus ditolak (401 atau 403)">Simpan tanpa admin key</button>
+        <button class="btn primary" data-act="csSave" title="PUT /api/chats/crm/cs-hours (X-API-Key)">Simpan</button>
       </div>
     </div>
   </section>
@@ -745,9 +743,9 @@
   }
 
   // ---- REST ----
-  async function api(source, method, path, body, extraHeaders) {
+  async function api(source, method, path, body) {
     const key = val('apiKey');
-    const headers = { ...(extraHeaders || {}) };
+    const headers = {};
     if (key) headers['X-API-Key'] = key;
     if (body !== undefined) headers['Content-Type'] = 'application/json';
     try {
@@ -972,8 +970,7 @@
     crmChatInfo: () => api('crm', 'GET', `/api/chats/crm/chat/room/${encodeURIComponent(chatId())}`),
     crmConfig: () => api('crm', 'GET', '/api/chats/crm/config'),
     csLoad,
-    csSave: () => csSave(true),
-    csSaveNoAdmin: () => csSave(false),
+    csSave,
     assign: () => emit('crm', 'assigned_admin_chat', { chatId: chatId(), adminId: identity('crm').id, adminName: identity('crm').name }),
     closeChat: () => emit('crm', 'close_chat', { chatId: chatId() }),
     closeChatRest: () => api('crm', 'POST', '/api/chats/crm/chat/close', { chatId: chatId() }),
@@ -1044,10 +1041,8 @@
     if (Array.isArray(week)) csFill(week);
     else if (r.ok) log('crm', 'system', 'csHours null: jam tersimpan tidak terbaca (tidak ada balasan otomatis sampai disimpan ulang)');
   }
-  async function csSave(withAdminKey) {
-    const headers = {};
-    if (withAdminKey && $('csAdminKey').value) headers['X-Admin-Key'] = $('csAdminKey').value;
-    const r = await api('crm', 'PUT', '/api/chats/crm/cs-hours', { csHours: csWeek() }, headers);
+  async function csSave() {
+    const r = await api('crm', 'PUT', '/api/chats/crm/cs-hours', { csHours: csWeek() });
     if (r.ok && r.json && r.json.data && Array.isArray(r.json.data.csHours)) csFill(r.json.data.csHours);
   }
 

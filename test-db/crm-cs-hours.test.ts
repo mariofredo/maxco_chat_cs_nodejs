@@ -1,7 +1,7 @@
 // The CRM reads the weekly Customer Support hours with GET /api/chats/crm/config
-// and saves them with PUT /api/chats/crm/cs-hours, both behind the shared API
-// key like every other CRM route. The routes are mounted the way src/app.ts
-// does and called over HTTP. Only the ten hours rows of list_chat_config are
+// and saves them with PUT /api/chats/crm/cs-hours, which needs the admin key on
+// top of the shared API key. The routes are mounted the way src/app.ts does
+// and called over HTTP. Only the ten hours rows of list_chat_config are
 // touched: saved before, put back after. The key variables are set per case and
 // put back after, so the test does not depend on what .env.local holds.
 import { after, before, beforeEach, describe, mock, test } from "node:test";
@@ -19,6 +19,7 @@ import { hasDb, snapshotConfig } from "./helpers.js";
 after(() => pool.end());
 
 const ALL_KEYS = [...CS_HOURS_KEYS, ...LEGACY_HOURS_KEYS];
+const ADMIN_KEY = "secret";
 
 // What the rows hold before each case: every day differs from the week the
 // tests save, so "unchanged" and "all seven written" both show.
@@ -122,9 +123,9 @@ describe("CS hours over HTTP", { skip: !hasDb && "MYSQLDATABASE not set" }, () =
   });
 
   beforeEach(async () => {
-    // Every case starts with no shared key and the baseline week stored.
+    // Every case starts with no shared key, the admin key set, and the baseline week stored.
     setEnv("CHAT_API_KEY", undefined);
-    setEnv("CHAT_ADMIN_API_KEY", undefined);
+    setEnv("CHAT_ADMIN_API_KEY", ADMIN_KEY);
     await setRows(BASELINE);
   });
 
@@ -146,7 +147,7 @@ describe("CS hours over HTTP", { skip: !hasDb && "MYSQLDATABASE not set" }, () =
   }
 
   const getConfig = (headers?: Record<string, string>) => call("GET", "/api/chats/crm/config", { headers });
-  const putHours = (body?: unknown, headers?: Record<string, string>) =>
+  const putHours = (body?: unknown, headers: Record<string, string> = { "x-admin-key": ADMIN_KEY }) =>
     call("PUT", "/api/chats/crm/cs-hours", { headers, body });
 
   test("GET config returns the week as seven { day, open, close } and still maxWaitingMinutes", async () => {
@@ -174,33 +175,71 @@ describe("CS hours over HTTP", { skip: !hasDb && "MYSQLDATABASE not set" }, () =
     assert.equal(warnings.filter((text) => text.includes("hours cannot be read")).length, 1);
   });
 
-  test("PUT needs the shared X-API-Key: none or a wrong one is 401 and no row changes", async () => {
+  test("PUT without X-Admin-Key is 401 and no row changes", async () => {
+    const { status, body } = await putHours({ csHours: VALID_WEEK }, {});
+    assert.equal(status, 401);
+    assert.equal(body.error, "Unauthorized");
+    assert.deepEqual(await storedWeek(), BASELINE);
+  });
+
+  test("PUT with a wrong X-Admin-Key is 401 and no row changes, and the key is not echoed", async () => {
+    const { status, body } = await putHours({ csHours: VALID_WEEK }, { "x-admin-key": "secreu" });
+    assert.equal(status, 401);
+    assert.ok(!JSON.stringify(body).includes("secre"));
+    assert.deepEqual(await storedWeek(), BASELINE);
+  });
+
+  test("PUT with the shared X-API-Key only is refused: the shared key is not the admin key", async () => {
+    setEnv("CHAT_API_KEY", "shared-key");
+    const shared = { "x-api-key": "shared-key" };
+
+    const withoutAdminKey = await putHours({ csHours: VALID_WEEK }, shared);
+    assert.equal(withoutAdminKey.status, 401);
+    assert.deepEqual(await storedWeek(), BASELINE);
+
+    // The shared key sent as the admin key does not pass either.
+    const sharedAsAdmin = await putHours({ csHours: VALID_WEEK }, { ...shared, "x-admin-key": "shared-key" });
+    assert.equal(sharedAsAdmin.status, 401);
+    assert.deepEqual(await storedWeek(), BASELINE);
+
+    // Without the admin key on the server it is a 403, shared key or not.
+    setEnv("CHAT_ADMIN_API_KEY", undefined);
+    const adminKeyOff = await putHours({ csHours: VALID_WEEK }, shared);
+    assert.equal(adminKeyOff.status, 403);
+    assert.deepEqual(await storedWeek(), BASELINE);
+  });
+
+  test("the shared key check runs first: a right admin key without the shared key is 401, no row changes", async () => {
     setEnv("CHAT_API_KEY", "shared-key");
     const missing = await putHours({ csHours: VALID_WEEK });
     assert.equal(missing.status, 401);
     assert.equal(missing.body.message.includes("X-API-Key"), true);
-    const wrong = await putHours({ csHours: VALID_WEEK }, { "x-api-key": "nope" });
+    const wrong = await putHours({ csHours: VALID_WEEK }, { "x-api-key": "nope", "x-admin-key": ADMIN_KEY });
     assert.equal(wrong.status, 401);
     assert.deepEqual(await storedWeek(), BASELINE);
   });
 
-  test("PUT with the shared X-API-Key alone saves the week", async () => {
+  test("with both keys right the save works, behind the shared key", async () => {
     setEnv("CHAT_API_KEY", "shared-key");
-    const { status, body } = await putHours({ csHours: VALID_WEEK }, { "x-api-key": "shared-key" });
+    const { status, body } = await putHours({ csHours: VALID_WEEK }, { "x-api-key": "shared-key", "x-admin-key": ADMIN_KEY });
     assert.equal(status, 200);
     assert.deepEqual(body, { success: true, data: { csHours: VALID_WEEK } });
     assert.deepEqual(await storedWeek(), VALID_ROWS);
   });
 
-  test("a CHAT_ADMIN_API_KEY left in the server environment changes nothing", async () => {
-    setEnv("CHAT_API_KEY", "shared-key");
-    setEnv("CHAT_ADMIN_API_KEY", "left-over");
-    const { status } = await putHours({ csHours: VALID_WEEK }, { "x-api-key": "shared-key" });
-    assert.equal(status, 200);
-    assert.deepEqual(await storedWeek(), VALID_ROWS);
+  test("PUT when CHAT_ADMIN_API_KEY is not set on the server is 403 and no row changes", async () => {
+    for (const serverKey of [undefined, "", "  "]) {
+      setEnv("CHAT_ADMIN_API_KEY", serverKey);
+      for (const headers of [{ "x-admin-key": ADMIN_KEY }, { "x-admin-key": "" }, {}]) {
+        const { status, body } = await putHours({ csHours: VALID_WEEK }, headers);
+        assert.equal(status, 403, `server key ${JSON.stringify(serverKey)}, headers ${JSON.stringify(headers)}`);
+        assert.equal(body.error, "Forbidden");
+        assert.deepEqual(await storedWeek(), BASELINE);
+      }
+    }
   });
 
-  test("PUT with a valid week saves it, answers it, and GET returns it", async () => {
+  test("PUT with the right key and a valid week saves it, answers it, and GET returns it", async () => {
     const put = await putHours({ csHours: VALID_WEEK });
     assert.equal(put.status, 200);
     assert.deepEqual(put.body, { success: true, data: { csHours: VALID_WEEK } });

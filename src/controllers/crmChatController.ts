@@ -28,8 +28,9 @@ export async function getCrmChatConfig(req: Request, res: Response) {
 /**
  * PUT /api/chats/crm/cs-hours  { csHours: [seven { day, open, close }] }
  *
- * Replaces the whole Customer Support week. An invalid week is a 400 with the
- * first problem and nothing is written.
+ * Replaces the whole Customer Support week. The route is behind the admin key
+ * (requireAdminKey). An invalid week is a 400 with the first problem and nothing
+ * is written.
  */
 export async function saveCrmCsHours(req: Request, res: Response): Promise<void> {
   const parsed = scheduleFromApi(req.body?.csHours);

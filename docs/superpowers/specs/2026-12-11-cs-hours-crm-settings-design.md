@@ -2,7 +2,7 @@
 
 Repo `maxco_chat_cs_nodejs` · 11 Dec 2026 · builds on [2026-12-07-cs-off-hours-reply-design.md](2026-12-07-cs-off-hours-reply-design.md) and [2026-12-11-off-hours-reply-every-message-design.md](2026-12-11-off-hours-reply-every-message-design.md)
 
-> **Update 14 Dec 2026:** the admin key (`CHAT_ADMIN_API_KEY`, header `X-Admin-Key`) described below was removed before release. The save is guarded by the shared `X-API-Key` only, like every other CRM route. Wherever this document or its plan mentions the admin key, the CRM-server hop or `403`, read it as not built.
+Update 15 Dec 2026: the CRM backend's access check (CRM-263, function 1091000) gives the admin key to the CRM screen when the user has the Operating Hours right, and the screen calls the save directly. So the key is held by CRM users with that right, not only by a server. It stays out of the mobile app.
 
 ## Intent
 

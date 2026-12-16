@@ -503,7 +503,10 @@ optional: with the variable off (the default) the service never contacts Firebas
 3. **`.env` on this server**: `FCM_PUSH_ENABLED=true` plus one credential option (§6).
    Recommended:
    ```bash
+   # Linux / macOS
    base64 -i service-account.json | tr -d '\n'   # paste the output into .env
+   # Git Bash on Windows: quote the path (a space or a backslash breaks it) and use forward slashes
+   base64 -w0 "/c/Users/<you>/Downloads/service-account.json"
    FIREBASE_SERVICE_ACCOUNT_JSON_BASE64=...
    ```
 4. **Database**: the `list_user_devices` table (§5). It is created by `02_migrations.sql`;

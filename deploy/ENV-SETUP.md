@@ -17,7 +17,8 @@ fill in the values that belong to your server.
 | MySQL 8.0 database `maxco_chat_im`, a user for it, host and port | always | Your database server (create the tables with the `sql/` files, see `DEPLOYMENT.md` §5) |
 | An **API key** | always (strongly recommended) | You generate it (§4.3) |
 | An **admin key** | saving the Customer Support hours from the CRM | You generate it, or use the value the CRM team already holds (§4.4) |
-| Firebase **service account** JSON file | push notifications to the mobile app only | Firebase console of the project the mobile app uses (§4.6) |
+| The **web addresses** of the CRM and any other web app | limiting which websites may call the API (optional) | The CRM team (§4.5) |
+| Firebase **service account** JSON file | push notifications to the mobile app only | Firebase console of the project the mobile app uses (§4.7) |
 
 ---
 
@@ -59,10 +60,11 @@ Rules for the file:
 | `APP_IMAGE` | no | `maxco-chat-cs:1.1.5` | Must match the image you load (§4.2) |
 | `CHAT_API_KEY` | strongly recommended | empty | 64-character random key (§4.3) |
 | `CHAT_ADMIN_API_KEY` | for saving CS hours | empty | 64-character random key (§4.4) |
+| `CORS_ALLOWED_ORIGINS` | no | empty | Websites allowed to call the API from a browser (§4.5); empty = all |
 | `PRESENCE_GRACE_SECONDS` | no | `10` | Seconds before a dropped connection shows offline |
 | `TZ` | no | `Asia/Jakarta` | Container timezone, for log times only |
-| `FCM_PUSH_ENABLED` | no | `false` | `true` to enable push notifications (§4.6) |
-| `FIREBASE_SERVICE_ACCOUNT_JSON_BASE64` | for push | empty | Base64 of the service account JSON (§4.6, option 1) |
+| `FCM_PUSH_ENABLED` | no | `false` | `true` to enable push notifications (§4.7) |
+| `FIREBASE_SERVICE_ACCOUNT_JSON_BASE64` | for push | empty | Base64 of the service account JSON (§4.7, option 1) |
 | `FIREBASE_SERVICE_ACCOUNT_JSON` | for push | empty | Raw JSON on one line (option 2) |
 | `FIREBASE_SERVICE_ACCOUNT_FILE` | for push | empty | Path inside the container (option 3) |
 | `FIREBASE_PROJECT_ID` | no | empty | Only if the project id is not in the service account file |
@@ -152,12 +154,35 @@ CHAT_ADMIN_API_KEY=<a different 64-character value>
 - Left empty, saving the hours is refused with `403`. Reading the hours is not affected.
 - Use a different key for each environment (preprod and production).
 
-### 4.5 Presence and timezone
+### 4.5 Allowed websites (`CORS_ALLOWED_ORIGINS`)
+
+Which websites may call the server from a browser: the CRM web app, or any other web page.
+
+```
+CORS_ALLOWED_ORIGINS=https://crm.example.com,https://crm-preprod.example.com
+```
+
+- One entry per website, comma-separated, each written as `scheme://host[:port]` with no path.
+  Spaces around the commas are ignored. The port is part of the origin: `https://crm.example.com:8443`
+  is a different entry from `https://crm.example.com`.
+- Take the address from the browser's address bar when the CRM is open, and keep only the part up
+  to the host (and port).
+- **Empty = every website is allowed** (the default).
+- It covers the REST API and Socket.IO. The mobile app and server-to-server calls (the CRM backend)
+  send no `Origin` header and are not affected.
+- It does not replace `CHAT_API_KEY`. It stops other websites' pages from using the API through a
+  visitor's browser; the key still decides who may use the data.
+- A page opened from a local file (such as `test.html`) has the origin `null`. Add `null` to the
+  list only while testing.
+- When the list is set, the startup log shows `[cors] allowed origins: ...` and warns about entries
+  that can never match.
+
+### 4.6 Presence and timezone
 
 `PRESENCE_GRACE_SECONDS=10` and `TZ=Asia/Jakarta` suit most installations. Change them only when
 you have a reason; API times are always UTC regardless of `TZ`.
 
-### 4.6 Push notifications (optional)
+### 4.7 Push notifications (optional)
 
 Skip this part if the mobile app does not use push. With `FCM_PUSH_ENABLED=false` (the default)
 the service never contacts Firebase.
@@ -225,6 +250,7 @@ To change a value later: edit `.env`, then `docker compose up -d`.
 | The CRM or the mobile app gets `401` | `CHAT_API_KEY` on the server and in the client are not the same value |
 | Saving the CS hours returns `403` "Saving the CS hours is disabled: CHAT_ADMIN_API_KEY is not set on the server." | `CHAT_ADMIN_API_KEY` is empty in `.env` (or was set but the container was not recreated) |
 | Saving the CS hours returns `401` "Admin key is missing or not valid. Send it in the X-Admin-Key header." | The CRM backend sends a different value, or no `X-Admin-Key` header |
+| A web page gets a CORS error in the browser, or its Socket.IO connection is refused | The page's origin is not in `CORS_ALLOWED_ORIGINS` (§4.5): it must be exactly `scheme://host[:port]`, no path |
 | A change in `.env` has no effect | The container was not recreated: run `docker compose up -d` (not `restart`) |
 | The old version is running | `APP_IMAGE` does not match the loaded image (§4.2) |
 | A password with `$` or `#` does not work | Wrap the value in single quotes (§2) |

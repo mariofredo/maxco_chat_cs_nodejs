@@ -291,6 +291,7 @@ Important notes:
 | `APP_IMAGE` | no | `maxco-chat-cs:1.1.5` | Image tag used by compose |
 | `CHAT_API_KEY` | recommended | `openssl rand -hex 32` | Protects REST + Socket.IO with a static API key (§6 note below). Empty = open mode (development) |
 | `CHAT_ADMIN_API_KEY` | for saving CS hours | `openssl rand -hex 32` | Lets the CRM save the Customer Support hours (header `X-Admin-Key` on `PUT /api/chats/crm/cs-hours`, on top of `X-API-Key`). Give it to the CRM backend only, never to the mobile app. Empty = saving is refused (`403`); reading the hours is not affected |
+| `CORS_ALLOWED_ORIGINS` | no | `https://crm.example.com,https://crm-preprod.example.com` | Websites (browsers) allowed to call the REST API and Socket.IO, comma-separated, each as `scheme://host[:port]` with no path. Empty = every website is allowed. The mobile app and server-to-server calls send no `Origin` header and are never blocked by it; `CHAT_API_KEY` is still what protects the data |
 | `TZ` | no | `Asia/Jakarta` | Container timezone, for log times only. API times are always UTC |
 | `PRESENCE_GRACE_SECONDS` | no | `10` | Seconds before a disconnected CRM/app socket is shown offline (online status of CS and users). `0` = no waiting |
 | `FCM_PUSH_ENABLED` | no | `true` | Enables push notifications to the mobile app (see §13). Off by default |
@@ -408,8 +409,9 @@ location / {
 }
 ```
 
-Note: CORS in the application is still a wildcard (`origin: "*"`) for both REST and Socket.IO.
-If the client needs domain restrictions, contact us for a custom build.
+Note: CORS is handled by the application, for both REST and Socket.IO. By default every origin is
+allowed; set `CORS_ALLOWED_ORIGINS` (§6) to restrict it to your websites. Do not add CORS headers in
+the proxy as well: the browser rejects a response that carries two `Access-Control-Allow-Origin` values.
 
 ---
 

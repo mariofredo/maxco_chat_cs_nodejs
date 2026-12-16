@@ -130,6 +130,9 @@
   .badge.offline { background: var(--err-bg); color: var(--err); }
   .teams { display: flex; gap: 12px; margin-left: 24px; }
   .teams label { flex-direction: row; align-items: center; gap: 4px; color: var(--text); }
+  .cshours { display: grid; grid-template-columns: 44px auto 1fr 1fr; gap: 4px 8px; align-items: center; margin-top: 6px; }
+  .cshours input[type=time] { min-width: 0; }
+  .cshours label { flex-direction: row; align-items: center; gap: 4px; color: var(--text); }
 
   .logwrap { margin: 0 20px 24px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
   .logbar { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin-bottom: 8px; }
@@ -337,6 +340,24 @@
       <div class="badges">
         <span class="badge" id="badgeUser">User: ?</span>
         <button class="btn small" data-act="userPresence" title="GET /api/chats/crm/presence">Cek user</button>
+      </div>
+    </div>
+    <div class="group">
+      <h3>4. Jam Customer Support (WIB)</h3>
+      <label>Admin key <input type="password" id="csAdminKey" placeholder="CHAT_ADMIN_API_KEY (tidak disimpan)" autocomplete="off"></label>
+      <div class="cshours" id="csHours">
+        <span>Sen</span><label><input type="checkbox" id="csOpen1" checked> Buka</label><input type="time" id="csFrom1" value="08:00"><input type="time" id="csTo1" value="23:00">
+        <span>Sel</span><label><input type="checkbox" id="csOpen2" checked> Buka</label><input type="time" id="csFrom2" value="08:00"><input type="time" id="csTo2" value="23:00">
+        <span>Rab</span><label><input type="checkbox" id="csOpen3" checked> Buka</label><input type="time" id="csFrom3" value="08:00"><input type="time" id="csTo3" value="23:00">
+        <span>Kam</span><label><input type="checkbox" id="csOpen4" checked> Buka</label><input type="time" id="csFrom4" value="08:00"><input type="time" id="csTo4" value="23:00">
+        <span>Jum</span><label><input type="checkbox" id="csOpen5" checked> Buka</label><input type="time" id="csFrom5" value="08:00"><input type="time" id="csTo5" value="23:00">
+        <span>Sab</span><label><input type="checkbox" id="csOpen6"> Buka</label><input type="time" id="csFrom6" value="08:00"><input type="time" id="csTo6" value="23:00">
+        <span>Min</span><label><input type="checkbox" id="csOpen7"> Buka</label><input type="time" id="csFrom7" value="08:00"><input type="time" id="csTo7" value="23:00">
+      </div>
+      <div class="btns">
+        <button class="btn" data-act="csLoad" title="GET /api/chats/crm/config">Muat dari server</button>
+        <button class="btn primary" data-act="csSave" title="PUT /api/chats/crm/cs-hours (X-API-Key + X-Admin-Key)">Simpan</button>
+        <button class="btn" data-act="csSaveNoAdmin" title="PUT tanpa X-Admin-Key: harus ditolak (401 atau 403)">Simpan tanpa admin key</button>
       </div>
     </div>
   </section>
@@ -724,9 +745,9 @@
   }
 
   // ---- REST ----
-  async function api(source, method, path, body) {
+  async function api(source, method, path, body, extraHeaders) {
     const key = val('apiKey');
-    const headers = {};
+    const headers = { ...(extraHeaders || {}) };
     if (key) headers['X-API-Key'] = key;
     if (body !== undefined) headers['Content-Type'] = 'application/json';
     try {
@@ -950,6 +971,9 @@
     crmReferred: () => api('crm', 'POST', '/api/chats/crm/chat/referred', { userReferrerId: val('referrerId'), categoryIds: '3', ...pageBody() }),
     crmChatInfo: () => api('crm', 'GET', `/api/chats/crm/chat/room/${encodeURIComponent(chatId())}`),
     crmConfig: () => api('crm', 'GET', '/api/chats/crm/config'),
+    csLoad,
+    csSave: () => csSave(true),
+    csSaveNoAdmin: () => csSave(false),
     assign: () => emit('crm', 'assigned_admin_chat', { chatId: chatId(), adminId: identity('crm').id, adminName: identity('crm').name }),
     closeChat: () => emit('crm', 'close_chat', { chatId: chatId() }),
     closeChatRest: () => api('crm', 'POST', '/api/chats/crm/chat/close', { chatId: chatId() }),
@@ -997,6 +1021,35 @@
   $('categoryFilter').addEventListener('change', myChats);   // reload the list for the chosen category
   $('crmCategoryFilter').addEventListener('change', crmTicketHistory);
   for (const id of SAVED) $(id).addEventListener('change', () => store.set(id, $(id).value));
+
+  // ---- CS hours (GET /crm/config, PUT /crm/cs-hours) ----
+  function csWeek() {
+    const week = [];
+    for (let d = 1; d <= 7; d++) {
+      const open = $('csOpen' + d).checked;
+      week.push({ day: d, open: open ? $('csFrom' + d).value : null, close: open ? $('csTo' + d).value : null });
+    }
+    return week;
+  }
+  function csFill(week) {
+    for (const e of week) {
+      const open = e.open !== null && e.close !== null;
+      $('csOpen' + e.day).checked = open;
+      if (open) { $('csFrom' + e.day).value = e.open; $('csTo' + e.day).value = e.close; }
+    }
+  }
+  async function csLoad() {
+    const r = await api('crm', 'GET', '/api/chats/crm/config');
+    const week = r.ok && r.json && r.json.data ? r.json.data.csHours : null;
+    if (Array.isArray(week)) csFill(week);
+    else if (r.ok) log('crm', 'system', 'csHours null: jam tersimpan tidak terbaca (tidak ada balasan otomatis sampai disimpan ulang)');
+  }
+  async function csSave(withAdminKey) {
+    const headers = {};
+    if (withAdminKey && $('csAdminKey').value) headers['X-Admin-Key'] = $('csAdminKey').value;
+    const r = await api('crm', 'PUT', '/api/chats/crm/cs-hours', { csHours: csWeek() }, headers);
+    if (r.ok && r.json && r.json.data && Array.isArray(r.json.data.csHours)) csFill(r.json.data.csHours);
+  }
 
   // ---- UI state: enable/disable, status text, next-step hint ----
   const REASON = { conn: 'Connect dulu', chat: 'Isi Chat ID dulu (Buat chat)', joined: 'Masuk room dulu' };

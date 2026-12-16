@@ -2,7 +2,7 @@
 
 What the CRM builds so that admin can read and change the Customer Support (CS) hours for each weekday, and what ops sets on the server for it to work.
 
-- **Audience:** the CRM team (the settings screen and the CRM backend's access check), and backend / ops (one environment variable and one SQL file).
+- **Audience:** the CRM team (the settings screen and the CRM server that calls the chat server), and backend / ops (one environment variable and one SQL file).
 - **Backend:** image `maxco-chat-cs:1.1.5`, with SQL file 15 (`15_dbchanges_202612111000.sql`).
 - **Full contract:** `docs/integration-guide-crm.md`, subsection "CS hours from the CRM". This guide is the part of it the CRM builds, with the reasons and a test recipe.
 - **Related:** `docs/integration-guide-auto-reply.md` (the automatic reply that uses these hours).
@@ -11,9 +11,9 @@ What the CRM builds so that admin can read and change the Customer Support (CS) 
 
 | Team | Work |
 |---|---|
-| CRM frontend | A screen with seven day rows: open or closed, and two times (section 5). It reads and saves the week by calling the chat server, with the admin key it gets from the access check (sections 2 to 4). |
-| CRM backend | The access check for the Operating Hours function. It gives the admin key to the screen only when the user has the right (section 4). |
-| Backend / ops | Sets `CHAT_ADMIN_API_KEY`, gives the same value to the CRM backend, runs SQL file 15, deploys the image (section 7). |
+| CRM frontend | A screen with seven day rows: open or closed, and two times (section 5). |
+| CRM server | Reads and saves the week through the chat server, with the admin key (sections 2 to 4). The browser never calls the save. |
+| Backend / ops | Sets `CHAT_ADMIN_API_KEY`, runs SQL file 15, deploys the image (section 7). |
 
 ## 1. How the hours work
 
@@ -77,7 +77,7 @@ The server accepts the week when:
 |---|---|---|
 | `200` | `{ success: true, data: { csHours: [...] } }` | Saved. `data.csHours` is the week as stored: show it. |
 | `400` | `{ success: false, message }` | The week is not valid. Nothing is changed. Show `message`; it names the first problem. |
-| `401` | `{ error: "Unauthorized", message }` | `X-API-Key` or `X-Admin-Key` is missing or wrong. Nothing is changed. If ops changed the admin key after the screen got it, ask the access check for the key again and save once more. If it fails again, show admin a general error and tell ops. |
+| `401` | `{ error: "Unauthorized", message }` | `X-API-Key` or `X-Admin-Key` is missing or wrong. Nothing is changed. Check the CRM server's configuration; do not retry. |
 | `403` | `{ error: "Forbidden", message }` | The chat server has no `CHAT_ADMIN_API_KEY`, so saving is turned off. Ask ops (section 7). Reading still works. |
 | `500` | `{ success: false, message: "Internal server error" }` | The hours could not be written. Nothing is changed. Try again; if it keeps failing, ask the backend team to read the server log. |
 
@@ -112,29 +112,29 @@ curl -X PUT "https://<chat-server>/api/chats/crm/cs-hours" \
   ] }'
 ```
 
-The server does not record who saved the week. The save does not pass through the CRM backend, so if the CRM needs an audit trail, the screen reports each saved week to the CRM backend.
+The server does not record who saved the week. If the CRM needs an audit trail, write it on the CRM side.
 
 ## 4. The admin key
 
 Saving needs a second key, `X-Admin-Key`, on top of the shared `X-API-Key`.
 
-**Why.** The mobile app holds the shared key, and a key inside an app can be extracted. The chat server's REST calls carry no user identity. With only the shared key, anyone who has the app's key could call the save and change when CS is "open" and the hours every user reads in the automatic reply. The admin key is never in the mobile app: the CRM gives it only to a user who has the Operating Hours right.
+**Why.** The mobile app holds the shared key, and a key inside an app can be extracted. The chat server's REST calls carry no user identity. With only the shared key, anyone who has the app's key could call the save and change when CS is "open" and the hours every user reads in the automatic reply. The admin key is held by the CRM server only, so the save can only come from there.
 
-**How the screen gets it.**
+**Where it lives.**
 
 - The server's `.env` has `CHAT_ADMIN_API_KEY=<value>`. Use a long random value that differs from `CHAT_API_KEY`, for example `openssl rand -hex 32`.
-- The CRM backend has the same value in its configuration. Its access check (`POST /mbr/{memberId}/function/{functionId}/access`, function `1091000`, Operating Hours) returns it as `adminKey`, only when `hasAccess` is `true`.
-- The screen calls the access check when it opens. It sends the returned `adminKey` as the `X-Admin-Key` header on the save, together with `X-API-Key`. When `hasAccess` is `false` the screen does not offer the save.
+- The CRM server keeps the same value in its own secret store and sends it as the `X-Admin-Key` header.
+- **Never** put it in the browser, the CRM frontend bundle, the mobile app, a repository, a log, or any response sent to the screen (the CRM access check returns only `hasAccess`). The CRM frontend calls the CRM server, and the CRM server calls the chat server.
 
-**What the screen does with it.**
+**What the CRM server does.** The CRM server has its own endpoint for the screen's save (for example `POST /admin/cs-hours`) and forwards the week to the chat server:
 
-- Keep it in memory only. Do not write it to local storage, cookies, the URL, a log or analytics, and never put it in the mobile app.
-- The person who receives the key can see it. It stays valid until ops changes it, also for a person whose right is removed later, so give the right only to people who may change the hours.
-- The chat server checks the two keys, not the person. The access check is what decides who receives the key.
+- It first checks that the caller is a logged-in CRM user who has the Operating Hours right (function `1091000`, the same check as the CRM access check). The chat server cannot do this check: it only sees the two keys, never the person.
+- It sends the seven days to `PUT /api/chats/crm/cs-hours` with `X-API-Key` and `X-Admin-Key`, and gives the answer back to the screen: `200`, or the `400` `message`. A `401` or `403` from the chat server means a key is missing or wrong on one of the two servers: log it and show admin a general error, not the details.
+- The chat server does not record who saved the week. If the CRM needs to know who changed the hours and when, the CRM server writes that record.
 
 **When it is not set.** An empty or missing `CHAT_ADMIN_API_KEY` turns saving off: every save is answered `403` and nothing is written. There is no open mode for this key. Reading, and the automatic reply, are not affected.
 
-**Changing it.** Change the value in the server's `.env`, run `docker compose up -d` so the app picks it up, then change it in the CRM backend. Saves fail with `401` in between, and a screen that holds the old key gets `401` until it asks the access check again.
+**Changing it.** Change the value in the server's `.env`, run `docker compose up -d` so the app picks it up, then change it on the CRM server. Saves fail with `401` in between.
 
 ## 5. The screen
 
@@ -157,7 +157,7 @@ Sun  [ ] Closed
 - **Load** with `GET /api/chats/crm/config` when the screen opens.
 - **Each row:** an open/closed switch and two time inputs, 24-hour, shown only when the day is open. Send `null` / `null` for a closed day.
 - **Check before sending**, with the same rules as section 3, so most mistakes never reach the server: `open` before `close`, at least one day open. Still show the server's `message` on a `400`.
-- **Save** sends all seven days to `PUT /api/chats/crm/cs-hours` with `X-API-Key` and `X-Admin-Key` (section 4). Disable the button while the call runs. On `200`, show the returned week; on `400`, show `message` and keep the form as it is.
+- **Save** sends all seven days to the CRM server, which calls `PUT /api/chats/crm/cs-hours`. Disable the button while the call runs. On `200`, show the returned week; on `400`, show `message` and keep the form as it is.
 - **Say that times are WIB** on the screen, next to the title.
 - **When `csHours` is `null`**, the stored hours cannot be read and the server sends no automatic reply until a valid week is saved. Show a notice, fill the form with a proposal (for example Monday to Friday 08:00 to 23:00, the rest closed) and let admin confirm and save.
 - **When the save answers `403`**, show that saving is turned off on the server and to ask ops; do not offer a retry.
@@ -195,7 +195,7 @@ The reply texts are settings in the database (`off_hours_reply_message` for Indo
 1. Load the 1.1.5 image and set `APP_IMAGE` in `.env`.
 2. Set `CHAT_ADMIN_API_KEY` in `.env` (section 4) if the CRM should save the hours. Without it, reading works and saving answers `403`.
 3. Stop the app, run `run-sql.sh` (it includes file 15), then `docker compose up -d`. File 15 prints `7  4` (the second number is lower for each reply text that was edited by hand). Details: `deploy/DEPLOYMENT.md`.
-4. Give the same `CHAT_ADMIN_API_KEY` to the CRM backend, for its access check, and nobody else.
+4. Give the same `CHAT_ADMIN_API_KEY` to the CRM server, and nobody else.
 
 Run file 15 together with the 1.1.5 image. File 15 writes the seven rows from the previous hours (Monday to Friday 08:00 to 23:00 unless they were changed) and puts `{schedule}` in the four reply texts; an older image would send the placeholder as written. A database that has not run file 15 still works on the 1.1.5 image with its previous hours and texts, but a week saved from the CRM does not reach the texts until file 15 has run.
 
@@ -216,7 +216,7 @@ Do it on preprod, in this order. The automatic reply must be on (`off_hours_repl
 
 ## 9. Checklist
 
-- [ ] The admin key comes only from the CRM access check, when `hasAccess` is `true`. The screen keeps it in memory and sends it as `X-Admin-Key` with `X-API-Key`.
+- [ ] The CRM frontend never holds the admin key; the CRM server sends `X-Admin-Key` and `X-API-Key`.
 - [ ] The screen has seven rows, sends all seven on every save, and says the times are WIB.
 - [ ] A `400` shows the server's `message`; `401` and `403` are told apart by the HTTP status.
 - [ ] `csHours: null` is handled (notice, proposal, save).

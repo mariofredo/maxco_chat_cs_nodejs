@@ -2,8 +2,6 @@
 
 Repo `maxco_chat_cs_nodejs` · 11 Dec 2026 · builds on [2026-12-07-cs-off-hours-reply-design.md](2026-12-07-cs-off-hours-reply-design.md) and [2026-12-11-off-hours-reply-every-message-design.md](2026-12-11-off-hours-reply-every-message-design.md)
 
-Update 15 Dec 2026: the CRM backend's access check (CRM-263, function 1091000) gives the admin key to the CRM screen when the user has the Operating Hours right, and the screen calls the save directly. So the key is held by CRM users with that right, not only by a server. It stays out of the mobile app.
-
 ## Intent
 
 The client wants to set the Customer Support days and hours themselves, from the CRM, without a partner running SQL. Each weekday has its own opening and closing time, and a weekday can be marked closed. When the hours change, the automatic off-hours reply must state the new hours by itself.

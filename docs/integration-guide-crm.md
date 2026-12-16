@@ -252,7 +252,7 @@ The CRM reads and saves the Customer Support hours for each weekday. A day has o
 - At least one day is open.
 - The seven days are written together; two saves at the same time leave the last one.
 
-**Admin key.** The save needs two headers: `X-API-Key` (the shared key, when the server has `CHAT_API_KEY` set) and `X-Admin-Key` with the value of `CHAT_ADMIN_API_KEY` from the server's `.env`. The mobile app holds the shared key, so the admin key is what keeps the app from changing the hours. The CRM backend's access check for the Operating Hours function gives the key to the screen, only when the user has the right, and the screen sends it with the save. Keep it in memory only: never store or log it, and never put it in the mobile app. Reading needs only the shared key.
+**Admin key.** The save needs two headers: `X-API-Key` (the shared key, when the server has `CHAT_API_KEY` set) and `X-Admin-Key` with the value of `CHAT_ADMIN_API_KEY` from the server's `.env`. The mobile app holds the shared key, so the admin key is what keeps the app from changing the hours. Keep it on the CRM backend only: call the save from the CRM server, never from the browser or the mobile app, and do not put the key in client code. Reading needs only the shared key.
 
 | Status | Meaning |
 |---|---|

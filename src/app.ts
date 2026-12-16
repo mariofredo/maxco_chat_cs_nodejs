@@ -13,13 +13,34 @@ import { requireApiKey, requireSocketApiKey } from "./middleware/apiKey.js";
 import { jsonBodyErrorHandler } from "./middleware/bodyErrors.js";
 import { runAutoClose } from "./services/autoCloseService.js";
 import { startNonOverlappingInterval } from "./utils/interval.js";
+import {
+  parseAllowedOrigins,
+  invalidOriginEntries,
+  expressCorsOptions,
+  socketServerOptions,
+} from "./utils/corsOrigins.js";
 import path from "path";
 
 
 const app = express();
 
+// Websites allowed to call the API from a browser (env CORS_ALLOWED_ORIGINS).
+// Unset = every origin, as before. Same list for REST and Socket.IO.
+const allowedOrigins = parseAllowedOrigins(process.env.CORS_ALLOWED_ORIGINS);
+if (allowedOrigins === null) {
+  console.log("[cors] CORS_ALLOWED_ORIGINS not set - every origin is allowed.");
+} else {
+  console.log(`[cors] allowed origins: ${allowedOrigins.join(", ")}`);
+  const invalid = invalidOriginEntries(allowedOrigins);
+  if (invalid.length > 0) {
+    console.warn(
+      `[cors] these entries can never match a browser origin (use scheme://host[:port], no path): ${invalid.join(", ")}`
+    );
+  }
+}
+
 // middleware urutannya harus rapi
-app.use(cors());             // buka akses dulu
+app.use(cors(expressCorsOptions(allowedOrigins)));
 // Base64 uploads: a 50 MB file (MAX_UPLOAD_BYTES) is about 67 MB of base64,
 // so the body limit leaves room for it plus the JSON around it. The real
 // 50 MB check is in saveChatFile.
@@ -52,9 +73,7 @@ const server = http.createServer(app);
 
 // pasang socket.io
 const io = new Server(server, {
-  cors: {
-    origin: "*", // ganti sesuai kebutuhan,
-  },
+  ...socketServerOptions(allowedOrigins),
   // Same room as BODY_LIMIT for a 50 MB file sent as base64 over send_message.
   // A message above this still makes Socket.IO drop the connection, so the
   // clients check the size before sending.

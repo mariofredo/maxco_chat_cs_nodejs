@@ -35,7 +35,10 @@ export function boundedString(value: unknown, max: number): string | null {
   return trimmed.length > 0 && trimmed.length <= max ? trimmed : null;
 }
 
-/** `req.body` when it is a plain object; Express 5 leaves it undefined without a JSON body. */
-export function bodyOf(req: { body?: unknown }): Record<string, unknown> {
+/**
+ * `req.body` when it is a plain object; Express 5 leaves it undefined without a
+ * JSON body. Values stay `any`, as `req.body` was: the controllers validate them.
+ */
+export function bodyOf(req: { body?: unknown }): Record<string, any> {
   return asRecord(req.body) ?? {};
 }

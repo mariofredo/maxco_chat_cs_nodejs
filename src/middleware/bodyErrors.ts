@@ -29,3 +29,16 @@ export function jsonBodyErrorHandler(err: unknown, req: Request, res: Response, 
   }
   next(err);
 }
+
+/**
+ * Last stop for an error nobody handled: a generic JSON 500. The error is
+ * logged, never sent: a mysql2 error carries the whole SQL statement.
+ */
+export function finalErrorHandler(err: unknown, _req: Request, res: Response, next: NextFunction): void {
+  console.error("Unhandled request error:", err);
+  if (res.headersSent) {
+    next(err);
+    return;
+  }
+  res.status(500).json({ success: false, message: "Internal server error" });
+}

@@ -1,4 +1,5 @@
 import type { Request, Response } from "express";
+import { bodyOf } from "../utils/payload.js";
 import { createNewChat, fetchActiveChats, fetchUserChats, getChatById, fetchChatMessages, fetchChatMessagesPage, updateChatStatus, markRead } from "../services/chatService.js";
 import { ensureAppSalesChat, ensureUserSalesChat, type SalesMismatch } from "../services/salesChatService.js";
 import { getIO } from "../sockets/io.js";
@@ -47,7 +48,7 @@ export async function getUserChats(req: Request, res: Response) {
 
 export async function getUserSalesChat(req: Request, res: Response) {
   console.log("Fetching chats for user with category 3 ensured");
-  const { userId, userName, userReferrerId, userReferrerName, source } = req.body;
+  const { userId, userName, userReferrerId, userReferrerName, source } = bodyOf(req);
   if (typeof userId !== "string" || !userId) {
     return res.status(400).json({ success: false, message: "Missing user ID" });
   }
@@ -71,13 +72,13 @@ export async function getUserSalesChat(req: Request, res: Response) {
       await ensureUserSalesChat(userId, userName ?? "", userReferrerId ?? "", userReferrerName ?? "");
     }
     // Pagination is opt-in: without page/pageSize every chat is returned.
-    const { page, pageSize } = readPaging(req.body);
+    const { page, pageSize } = readPaging(bodyOf(req));
     // Optional categoryIds ("1,2" or [1, 2]): only those chat categories.
     const result = await fetchUserChats(
       fromApp ? appUserId : userId,
       page,
       pageSize,
-      parseCategoryIds(req.body.categoryIds),
+      parseCategoryIds(bodyOf(req).categoryIds),
       { activeSalesOnly: fromApp },
     );
     res.json({
@@ -128,7 +129,7 @@ function readPaging(source: Record<string, unknown>): {
 
 export const createChat = async (req: Request, res: Response) => {
   try {
-    const { userId, userName, userReferrerId } = req.body;
+    const { userId, userName, userReferrerId } = bodyOf(req);
     console.log("create chat (client)");
 
     if (!userId) {
@@ -170,8 +171,7 @@ export const createChat = async (req: Request, res: Response) => {
     console.error("Error creating chat:", error);
     res.status(500).json({
       success: false,
-      message: "Failed to create chat",
-      error: error
+      message: "Failed to create chat"
     });
   }
 };
@@ -213,8 +213,8 @@ export async function getChatMessages (req: Request, res: Response) {
 
 export async function editChatStatus (req: Request, res: Response) {
   console.log("Updating chat status");
-  const chatId = req.body.chatId;
-  const status = req.body.status;
+  const chatId = bodyOf(req).chatId;
+  const status = bodyOf(req).status;
   if (!chatId && !status) {
     return res.status(400).json({success: false, message: `Missing some parameters: chatId = ${chatId}, status = ${status}`});
   }
@@ -235,7 +235,7 @@ export async function editChatStatus (req: Request, res: Response) {
 export async function updateReadMessages (req: Request, res: Response) {
   console.log("Updating read messages");
   const chatId = req.params.chatId;
-  const userId = req.body.userId;
+  const userId = bodyOf(req).userId;
   if (typeof chatId !== "string") {
       return res.status(400).json({ success: false, message: "Invalid chat ID" });
     }

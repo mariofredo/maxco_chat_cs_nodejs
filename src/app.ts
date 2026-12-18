@@ -11,7 +11,7 @@ import { registerTypingSocket } from "./sockets/typingSocket.js";
 import { setIO } from "./sockets/io.js";
 import { requireSocketApiKey } from "./middleware/apiKey.js";
 import { mountApi } from "./routes/mountApi.js";
-import { jsonBodyErrorHandler } from "./middleware/bodyErrors.js";
+import { finalErrorHandler, jsonBodyErrorHandler } from "./middleware/bodyErrors.js";
 import { runAutoClose } from "./services/autoCloseService.js";
 import { startNonOverlappingInterval } from "./utils/interval.js";
 import {
@@ -70,6 +70,7 @@ app.use("/uploads", express.static("uploads"));
 // A body over its limit answers JSON 413: file_too_large on the upload route,
 // body_too_large anywhere else.
 app.use(jsonBodyErrorHandler);
+app.use(finalErrorHandler);
 
 
 // bikin HTTP server

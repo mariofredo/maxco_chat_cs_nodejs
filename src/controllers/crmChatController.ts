@@ -1,4 +1,5 @@
 import type { Request, Response } from "express";
+import { bodyOf } from "../utils/payload.js";
 import { fetchPendingChats, fetchClosedChat, fetchChatById, fetchActiveChats, fetchReferredChats, closeChatById, assignedUserChatData, waitingUserChatData, createNewChat, userPromotionChatData, openPromotionChat as openPromotionChatService, openInsideSalesChat as openInsideSalesChatService, getMaxWaitingMinutes } from "../services/crmChatService.js";
 import { reassignSalesChat as reassignSalesChatService } from "../services/salesChatService.js";
 import { FileUploadError, saveChatFile } from "../utils/chatFileStorage.js";
@@ -33,7 +34,7 @@ export async function getCrmChatConfig(req: Request, res: Response) {
  * is written.
  */
 export async function saveCrmCsHours(req: Request, res: Response): Promise<void> {
-  const parsed = scheduleFromApi(req.body?.csHours);
+  const parsed = scheduleFromApi(bodyOf(req).csHours);
   if (!parsed.ok) {
     res.status(400).json({ success: false, message: parsed.message });
     return;
@@ -83,7 +84,7 @@ export async function getCrmClosedChat(req: Request, res: Response) {
 
 export async function getCrmActiveChat(req: Request, res: Response) {
   console.log("Fetching active chats");
-  const { adminId, page, pageSize, categoryIds, userReferrerId } = req.body;
+  const { adminId, page, pageSize, categoryIds, userReferrerId } = bodyOf(req);
   try {
     const chats = await fetchActiveChats(
       adminId ?? "",
@@ -105,7 +106,7 @@ export async function getCrmActiveChat(req: Request, res: Response) {
  * the server filters by `user_referrer_id` and returns every status.
  */
 export async function getCrmReferredChat(req: Request, res: Response) {
-  const { userReferrerId, page, pageSize, categoryIds } = req.body;
+  const { userReferrerId, page, pageSize, categoryIds } = bodyOf(req);
   console.log(`Fetching referred chats for sales ${userReferrerId ?? ""}`);
   if (!asOptionalString(userReferrerId)) {
     return res.status(400).json({
@@ -170,7 +171,7 @@ export async function uploadChatFile(req: Request, res: Response) {
   // Implementation for file upload handling
   console.log("Uploading chat file");
   try {
-    const checkUpload = await saveChatFile(req.body.fileName, req.body.fileDataBase64);
+    const checkUpload = await saveChatFile(bodyOf(req).fileName, bodyOf(req).fileDataBase64);
     const fullUrl = `${checkUpload.contentUrl}`;
     res.json({ success: true, message: "File uploaded successfully", data: {file_url : fullUrl} });
   } catch (err) {
@@ -188,7 +189,7 @@ export async function uploadChatFile(req: Request, res: Response) {
 }
 
 export async function crmCloseChat(req: Request, res: Response) {
-  const { chatId } = req.body;
+  const { chatId } = bodyOf(req);
   console.log(`Closing chat ID: ${chatId}`);
   try {
     // Assuming a service function closeChatById exists
@@ -217,7 +218,7 @@ export async function crmCloseChat(req: Request, res: Response) {
 export async function getCurrentServiceChat(req: Request, res: Response) {
   console.log("Fetching current service chat");
   try {
-    const { user_id } = req.body;
+    const { user_id } = bodyOf(req);
     const chatData = await assignedUserChatData(user_id ?? "");
     if (chatData != null) {
       res.json({ success: true, data: {chatData: chatData, isAssigned: true} });
@@ -237,7 +238,7 @@ export async function getCurrentServiceChat(req: Request, res: Response) {
 
 export const createUserServiceChat = async (req: Request, res: Response) => {
   try {
-    const { user_id, user_name, admin_id, user_referrer_id } = req.body;
+    const { user_id, user_name, admin_id, user_referrer_id } = bodyOf(req);
 
     if (!user_id) {
       return res.status(400).json({
@@ -280,15 +281,14 @@ export const createUserServiceChat = async (req: Request, res: Response) => {
     console.error("Error creating chat:", error);
     res.status(500).json({
       success: false,
-      message: "Failed to create chat",
-      error: error
+      message: "Failed to create chat"
     });
   }
 };
 
 export async function getCrmChatMessages (req: Request, res: Response) {
-  console.log(`Fetching crm chat messages for chat ${req.body.chatId}`);
-  const { chatId, updateRead, userId, page, pageSize } = req.body;
+  console.log(`Fetching crm chat messages for chat ${bodyOf(req).chatId}`);
+  const { chatId, updateRead, userId, page, pageSize } = bodyOf(req);
   if (!chatId) {
     return res.status(400).json({success: false, message: "Missing chatId paramseter"});
   }
@@ -318,7 +318,7 @@ export async function getCrmChatMessages (req: Request, res: Response) {
 export async function getCurrentPromotionChat(req: Request, res: Response) {
   console.log("Fetching current promotion chat");
   try {
-    const { user_id, user_name } = req.body;
+    const { user_id, user_name } = bodyOf(req);
     if (!user_id || !user_name) {
       return res.status(400).json({ success: false, message: "Invalid selected user" });
     }
@@ -339,7 +339,7 @@ export async function getCurrentPromotionChat(req: Request, res: Response) {
 export async function openPromotionChat(req: Request, res: Response) {
   console.log("Opening promotion chat");
   try {
-    const { user_id, user_name } = req.body;
+    const { user_id, user_name } = bodyOf(req);
     if (!user_id || !user_name) {
       return res.status(400).json({ success: false, message: "Invalid selected user" });
     }
@@ -378,7 +378,7 @@ export async function openInsideSalesChat(req: Request, res: Response) {
       user_referrer_name,
       admin_id,
       admin_name,
-    } = req.body;
+    } = bodyOf(req);
     if (!user_id || !user_name || !user_referrer_id) {
       return res.status(400).json({
         success: false,
@@ -417,7 +417,7 @@ export async function openInsideSalesChat(req: Request, res: Response) {
  */
 export async function reassignSalesChat(req: Request, res: Response) {
   try {
-    const { user_id, user_name, user_referrer_id, user_referrer_name } = req.body ?? {};
+    const { user_id, user_name, user_referrer_id, user_referrer_name } = bodyOf(req);
     const userId = String(user_id ?? "").trim();
     const salesId = String(user_referrer_id ?? "").trim();
     if (!userId || !salesId) {

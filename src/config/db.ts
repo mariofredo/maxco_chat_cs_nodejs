@@ -10,6 +10,8 @@ export const pool = mysql.createPool({
   waitForConnections: true,
   connectionLimit: 10,
   queueLimit: 0,
+  // Never turn a JS object into `col` = value SQL (mysql2 does so in SET lists).
+  stringifyObjects: true,
   timezone: "Z",
   dateStrings: true
 });

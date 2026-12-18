@@ -1,10 +1,15 @@
 import { test } from "node:test";
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
 import assert from "node:assert/strict";
 import {
   FileUploadError,
   MAX_UPLOAD_BYTES,
   safeFileName,
+  sanitizeDisplayFileName,
   validateUpload,
+  writeChatFile,
 } from "../../src/utils/chatFileStorage.js";
 
 const b64 = (n: number) => Buffer.alloc(n, 1).toString("base64");
@@ -91,4 +96,75 @@ test("a 300-character .png name is accepted and stored under a 120-character nam
   const { safeName } = validateUpload("a".repeat(300) + ".png", b64(3));
   assert.equal(safeName.length, 120);
   assert.ok(safeName.endsWith(".png"));
+});
+
+test("sanitizeDisplayFileName strips bidi override characters", () => {
+  assert.equal(sanitizeDisplayFileName("receipt_\u202Efdp.exe.pdf", "x.pdf"), "receipt_fdp.exe.pdf");
+  assert.equal(sanitizeDisplayFileName("a\u2066b\u2069c\u200Ed\u200Fe\u061Cf.png", "x.png"), "abcdef.png");
+});
+
+test("sanitizeDisplayFileName strips control characters but keeps ordinary Unicode", () => {
+  assert.equal(sanitizeDisplayFileName("a\u0000b\nc\u007Fd\u0085.pdf", "x.pdf"), "abcd.pdf");
+  assert.equal(sanitizeDisplayFileName("résumé 日本 \u{1F4C4}.pdf", "x.pdf"), "résumé 日本 \u{1F4C4}.pdf");
+});
+
+test("sanitizeDisplayFileName falls back when nothing is left", () => {
+  assert.equal(sanitizeDisplayFileName("\u202E\u202E", "safe.pdf"), "safe.pdf");
+  assert.equal(sanitizeDisplayFileName(undefined, "safe.pdf"), "safe.pdf");
+});
+
+function tempUploadDir(): string {
+  return fs.mkdtempSync(path.join(os.tmpdir(), "maxco-upload-"));
+}
+
+test("writeChatFile stores the display name without bidi characters", async () => {
+  const dir = tempUploadDir();
+  try {
+    const out = await writeChatFile("receipt.pdf", Buffer.from("x"), "rec\u202Eeipt.pdf", dir);
+    assert.equal(out.metadata.fileName, "receipt.pdf");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("writeChatFile keeps the <timestamp>_<name> shape for a lone upload", async (t) => {
+  const dir = tempUploadDir();
+  t.mock.method(Date, "now", () => 1700000000000);
+  try {
+    const out = await writeChatFile("image.jpg", Buffer.from("one"), "image.jpg", dir);
+    assert.equal(path.basename(out.contentUrl), "1700000000000_image.jpg");
+    assert.equal(fs.readFileSync(out.contentUrl, "utf8"), "one");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("two uploads of the same name in the same millisecond do not overwrite each other", async (t) => {
+  const dir = tempUploadDir();
+  t.mock.method(Date, "now", () => 1700000000000);
+  try {
+    const first = await writeChatFile("image.jpg", Buffer.from("first"), "image.jpg", dir);
+    const second = await writeChatFile("image.jpg", Buffer.from("second"), "image.jpg", dir);
+    assert.notEqual(first.contentUrl, second.contentUrl);
+    assert.equal(fs.readFileSync(first.contentUrl, "utf8"), "first");
+    assert.equal(fs.readFileSync(second.contentUrl, "utf8"), "second");
+    assert.equal(path.basename(second.contentUrl), "1700000000000_1_image.jpg");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("five concurrent uploads of the same name in the same millisecond all survive", async (t) => {
+  const dir = tempUploadDir();
+  t.mock.method(Date, "now", () => 1700000000000);
+  try {
+    const outs = await Promise.all(
+      [0, 1, 2, 3, 4].map((i) => writeChatFile("image.jpg", Buffer.from("n" + i), "image.jpg", dir)),
+    );
+    assert.equal(new Set(outs.map((o) => o.contentUrl)).size, 5);
+    const bodies = outs.map((o) => fs.readFileSync(o.contentUrl, "utf8")).sort();
+    assert.deepEqual(bodies, ["n0", "n1", "n2", "n3", "n4"]);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

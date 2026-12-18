@@ -53,6 +53,7 @@ tar_tags() {
 # Load a tarball but FAIL LOUDLY if its tags do not match what compose expects.
 load_tar_checked() {
   local TARFILE="$1"
+  verify_tar_checksum "$TARFILE"
   echo "==> Loading image from ${TARFILE}"
   local TAGS
   TAGS="$(tar_tags "$TARFILE" || true)"
@@ -67,6 +68,37 @@ load_tar_checked() {
     exit 1
   fi
   docker load -i "$TARFILE"
+}
+
+# Compare a tarball with its .sha256 file (written by the release script) when
+# one sits next to it: stops a damaged or incomplete copy before docker load.
+# No checksum file, no hash tool or an unreadable file only skips the check.
+verify_tar_checksum() {
+  local TARFILE="$1" SUMFILE="$1.sha256" HASHER EXPECTED ACTUAL
+  if [ ! -f "$SUMFILE" ]; then
+    echo "NOTE: no ${SUMFILE} next to the tarball; skipping the checksum check."
+    return 0
+  fi
+  if command -v sha256sum >/dev/null 2>&1; then HASHER="sha256sum"
+  elif command -v shasum >/dev/null 2>&1; then HASHER="shasum -a 256"
+  else
+    echo "NOTE: neither sha256sum nor shasum is installed; skipping the checksum check."
+    return 0
+  fi
+  EXPECTED="$(tr -d '\r' < "$SUMFILE" | awk 'NR==1 {print tolower($1)}')"
+  if ! printf '%s' "$EXPECTED" | grep -Eq '^[0-9a-f]{64}$'; then
+    echo "NOTE: ${SUMFILE} does not hold a SHA-256 value; skipping the checksum check."
+    return 0
+  fi
+  ACTUAL="$($HASHER "$TARFILE" | awk '{print tolower($1)}')"
+  if [ "$ACTUAL" != "$EXPECTED" ]; then
+    echo "ERROR: checksum mismatch for ${TARFILE}" >&2
+    echo "       expected ${EXPECTED}" >&2
+    echo "       got      ${ACTUAL}" >&2
+    echo "       The file is damaged or incomplete: copy it again and run this again." >&2
+    exit 1
+  fi
+  echo "==> Checksum OK (${SUMFILE})"
 }
 
 # CPU a tarball's image was built for, read from the image config inside it.
@@ -161,7 +193,11 @@ fi
 # 2. Prepare .env (first run only)
 # ---------------------------------------------------------------------------
 if [ ! -f .env ]; then
-  cp .env.example .env
+  # .env holds the database password and the API keys: only its owner reads it.
+  (umask 077 && cp .env.example .env)
+  chmod 600 .env
+  # Under sudo the owner would be root: hand it to the person who ran sudo.
+  if [ -n "${SUDO_USER:-}" ]; then chown "$SUDO_USER" .env 2>/dev/null || true; fi
   HINT=""
   [ "$WITH_DB" = "1" ] && HINT=" --with-db"
   echo "==> .env was created from .env.example."

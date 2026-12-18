@@ -7,6 +7,7 @@ import type { SendMessageInput, ChatDataInfo } from "../utils/dataModel.js";
 import { assignWaitingChat } from "./crmChatService.js";
 import { getIO } from "../sockets/io.js";
 import { replyLanguageFor } from "../utils/replyLanguage.js";
+import { clampPage, clampPageSize } from "../utils/paging.js";
 
 export async function fetchActiveChats() {
   const [rows] = await pool.query(
@@ -43,8 +44,8 @@ export async function fetchUserChats(
   options: { activeSalesOnly?: boolean } = {},
 ): Promise<UserChatsPage> {
   const paginated = page !== undefined || pageSize !== undefined;
-  const limit = Math.max(1, Number(pageSize) || 20);
-  const currentPage = Math.max(1, Number(page) || 1);
+  const limit = clampPageSize(pageSize, 20);
+  const currentPage = clampPage(page);
   const offset = (currentPage - 1) * limit;
   // Optional category filter ([] = every category), on the list and the count.
   const categorySql =
@@ -183,7 +184,7 @@ export async function getChatById(chatId: string) {
 
 export async function updateChatStatus(chatId: string, status: 'active' | 'pending' | 'closed') {
   const [result] = await pool.query<ResultSetHeader>(
-    "UPDATE list_chats SET status = ?, updated_at = NOW() WHERE id = ?",
+    "UPDATE list_chats SET status = ? WHERE id = ?",
     [status, chatId]
   );
   return result.affectedRows > 0;
@@ -191,7 +192,7 @@ export async function updateChatStatus(chatId: string, status: 'active' | 'pendi
 
 export async function assignAdminToChat(chatId: string, adminId: string, adminName: string) {
   const [result] = await pool.query<ResultSetHeader>(
-    "UPDATE list_chats SET admin_id = ?, admin_name = ?, status = 'active', updated_at = NOW() WHERE id = ?",
+    "UPDATE list_chats SET admin_id = ?, admin_name = ?, status = 'active' WHERE id = ? AND status <> 'closed'",
     [adminId, adminName, chatId]
   );
   return result.affectedRows > 0;
@@ -221,8 +222,8 @@ export async function fetchChatMessagesPage(
   page: number = 1,
   pageSize: number = 50,
 ): Promise<ChatMessagesPage> {
-  const limit = Math.max(1, Number(pageSize) || 50);
-  const currentPage = Math.max(1, Number(page) || 1);
+  const limit = clampPageSize(pageSize, 50);
+  const currentPage = clampPage(page);
   const offset = (currentPage - 1) * limit;
 
   const [countRows] = await pool.query<RowDataPacket[]>(

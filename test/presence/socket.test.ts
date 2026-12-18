@@ -141,3 +141,21 @@ test("disconnect starts the grace period for admin and user entries", () => {
   assert.equal(h.registry.isTeamOnline("sales"), false);
   assert.equal(h.registry.isUserOnline("u1"), false);
 });
+
+// Identifiers are relayed to every CRM agent, so they are capped at 100 characters.
+test("presence_register ignores an adminId over 100 characters and accepts exactly 100", () => {
+  const { h, handlers, joined } = setup();
+  handlers.presence_register!({ adminId: "a".repeat(101), teams: ["sales"] });
+  assert.equal(joined.size, 0);
+  assert.deepEqual(h.registry.teamsStatus(), { customer_support: false, sales: false });
+  handlers.presence_register!({ adminId: "a".repeat(100), teams: ["sales"] });
+  assert.ok(joined.has("presence_admins"));
+});
+
+test("presence_user_register ignores a userId over 100 characters and accepts exactly 100", () => {
+  const { h, handlers } = setup();
+  handlers.presence_user_register!({ userId: "u".repeat(101) });
+  assert.deepEqual(h.events, []);
+  handlers.presence_user_register!({ userId: "u".repeat(100) });
+  assert.equal(h.registry.isUserOnline("u".repeat(100)), true);
+});

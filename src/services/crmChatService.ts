@@ -3,6 +3,8 @@ import type { ResultSetHeader, RowDataPacket } from 'mysql2';
 import type { CrmChatDataInfo } from "../utils/dataModel.js";
 import { randomNumericString } from "../utils/helper.js";
 import { getIO } from "../sockets/io.js";
+import { clampPage, clampPageSize } from "../utils/paging.js";
+import { parseCategoryIds } from "../utils/categoryIds.js";
 
 // Chat category of the CRM lists when a request does not ask for any:
 // 1 = Customer Service (list_chat_category).
@@ -14,17 +16,10 @@ const DEFAULT_CATEGORY_IDS = [1];
  * an empty or unusable value falls back to the Customer Service category, so
  * the callers of the existing endpoints keep their previous behaviour.
  */
-export function normalizeCategoryIds(
-  input?: number | string | Array<number | string> | null,
-): number[] {
-  const raw: Array<number | string> = Array.isArray(input)
-    ? input
-    : input === undefined || input === null || input === ""
-      ? []
-      : String(input).split(",");
-  const ids = raw
-    .map((value) => Number(value))
-    .filter((value) => Number.isFinite(value) && value > 0);
+export function normalizeCategoryIds(input?: unknown): number[] {
+  // Same rules as every other category filter: whole numbers above 0, no
+  // duplicates, at most MAX_CATEGORY_IDS (a huge list would make a huge IN (...)).
+  const ids = parseCategoryIds(input);
   return ids.length > 0 ? ids : [...DEFAULT_CATEGORY_IDS];
 }
 
@@ -82,8 +77,8 @@ export async function fetchActiveChats(
   categoryIds?: number | string | Array<number | string> | null,
   userReferrerId?: string,
 ) {
-  const limit = Math.max(1, Number(pageSize) || 20);
-  const offset = Math.max(0, ((Number(page) || 1) - 1) * limit);
+  const limit = clampPageSize(pageSize, 20);
+  const offset = (clampPage(page) - 1) * limit;
   const categories = categoryFilter(normalizeCategoryIds(categoryIds));
   // Optional sales filter: only chats referred by that member.
   const referralFilter = userReferrerId ? " AND lc.user_referrer_id = ?" : "";
@@ -154,8 +149,8 @@ export async function fetchPendingChats(
   categoryIds?: number | string | Array<number | string> | null,
   userReferrerId?: string,
 ): Promise<CrmChatDataInfo[]> {
-  const limit = Math.max(1, Number(pageSize) || 20);
-  const offset = Math.max(0, ((Number(page) || 1) - 1) * limit);
+  const limit = clampPageSize(pageSize, 20);
+  const offset = (clampPage(page) - 1) * limit;
   const categories = categoryFilter(normalizeCategoryIds(categoryIds));
   // Optional sales filter: only chats referred by that member.
   const referralFilter = userReferrerId ? " AND lc.user_referrer_id = ?" : "";
@@ -263,8 +258,8 @@ export async function fetchClosedChat(
   categoryIds?: number | string | Array<number | string> | null,
   userReferrerId?: string,
 ) {
-  const limit = Math.max(1, Number(pageSize) || 20);
-  const offset = Math.max(0, ((Number(page) || 1) - 1) * limit);
+  const limit = clampPageSize(pageSize, 20);
+  const offset = (clampPage(page) - 1) * limit;
   const categories = categoryFilter(normalizeCategoryIds(categoryIds));
   // Optional sales filter: only chats referred by that member.
   const referralFilter = userReferrerId ? " AND lc.user_referrer_id = ?" : "";
@@ -321,8 +316,8 @@ export async function fetchReferredChats(
   pageSize: number = 20,
   categoryIds?: number | string | Array<number | string> | null,
 ) {
-  const limit = Math.max(1, Number(pageSize) || 20);
-  const offset = Math.max(0, ((Number(page) || 1) - 1) * limit);
+  const limit = clampPageSize(pageSize, 20);
+  const offset = (clampPage(page) - 1) * limit;
   const categories = categoryFilter(normalizeCategoryIds(categoryIds));
   const [rows] = await pool.query(
     `WITH last_msg AS (
@@ -377,17 +372,18 @@ export async function fetchChatById(chatId: string) {
                 created_at,
                 ROW_NUMBER() OVER (PARTITION BY chat_id ORDER BY created_at DESC, id DESC) AS rn
             FROM list_messages
+            WHERE chat_id = ?
         )
-        SELECT lc.*, 
+        SELECT lc.*,
         lmc.message AS last_message,
         lmc.content_type AS last_message_content_type,
         lmc.metadata AS last_message_metadata,
         lmc.created_at AS last_message_time
-        FROM list_chats lc 
+        FROM list_chats lc
         LEFT JOIN last_msg_chat lmc ON lc.id = lmc.chat_id AND lmc.rn = 1
         WHERE lc.id = ?
     `,
-      [chatId]
+      [chatId, chatId]
     );
     return rows[0];
 }

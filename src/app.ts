@@ -9,10 +9,13 @@ import { registerChatSocket } from "./sockets/chatSocket.js";
 import { registerPresenceSocket } from "./sockets/presenceSocket.js";
 import { registerTypingSocket } from "./sockets/typingSocket.js";
 import { setIO } from "./sockets/io.js";
-import { requireApiKey, requireSocketApiKey } from "./middleware/apiKey.js";
-import { jsonBodyErrorHandler } from "./middleware/bodyErrors.js";
+import { requireSocketApiKey } from "./middleware/apiKey.js";
+import { mountApi, uploadsStatic } from "./routes/mountApi.js";
+import { finalErrorHandler, jsonBodyErrorHandler } from "./middleware/bodyErrors.js";
 import { runAutoClose } from "./services/autoCloseService.js";
 import { startNonOverlappingInterval } from "./utils/interval.js";
+import { createShutdown } from "./utils/shutdown.js";
+import { pool } from "./config/db.js";
 import {
   parseAllowedOrigins,
   invalidOriginEntries,
@@ -21,6 +24,13 @@ import {
 } from "./utils/corsOrigins.js";
 import path from "path";
 
+
+// Safety net only: a rejected promise nobody awaited is logged instead of
+// stopping the whole server (every socket, every open chat). The handlers
+// themselves still catch their own errors.
+process.on("unhandledRejection", (reason) => {
+  console.error("[unhandledRejection]", reason);
+});
 
 const app = express();
 
@@ -41,12 +51,7 @@ if (allowedOrigins === null) {
 
 // middleware urutannya harus rapi
 app.use(cors(expressCorsOptions(allowedOrigins)));
-// Base64 uploads: a 50 MB file (MAX_UPLOAD_BYTES) is about 67 MB of base64,
-// so the body limit leaves room for it plus the JSON around it. The real
-// 50 MB check is in saveChatFile.
-const BODY_LIMIT = "72mb";
-app.use(express.json({ limit: BODY_LIMIT }));
-app.use(express.urlencoded({ extended: true, limit: BODY_LIMIT }));
+// Body parsers are mounted per route inside mountApi, after the API key check.
 
 app.get("/", (_req, res) => {
   res.status(200).send("OK");
@@ -57,15 +62,17 @@ app.get("/healthz", (_req, res) => {
   res.status(200).json({ ok: true });
 });
 
-// routes REST — semua wajib API key (header X-API-Key)
-app.use("/api/chats", requireApiKey, chatRoutes);
-// Route KHUSUS app client (badge chat belum dibaca, dll.).
-// Dipisah dari /api/chats supaya perubahan client tidak menyentuh kode CRM.
-app.use("/api/client", requireApiKey, clientRoutes);
+// routes REST — semua wajib API key (header X-API-Key), checked before any
+// body is read. /api/client is the route set for the app client (unread
+// badge, ...), kept apart from /api/chats so client changes never touch the
+// CRM code.
+mountApi(app, { chatRoutes, clientRoutes });
 // app.use("/api/messages", messageRoutes);
-app.use("/uploads", express.static("uploads"));
-// A body over BODY_LIMIT answers JSON 413 (reason file_too_large).
+app.use("/uploads", uploadsStatic());
+// A body over its limit answers JSON 413: file_too_large on the upload route,
+// body_too_large anywhere else.
 app.use(jsonBodyErrorHandler);
+app.use(finalErrorHandler);
 
 
 // bikin HTTP server
@@ -85,7 +92,7 @@ setIO(io);
 
 // Closes idle Customer Support chats (list_chat_config.auto_close_minutes,
 // 0 = off). One pass per minute, never two at once.
-startNonOverlappingInterval(runAutoClose, 60_000);
+const stopAutoClose = startNonOverlappingInterval(runAutoClose, 60_000);
 
 // pasang handler socket
 io.on("connection", (socket) => {
@@ -97,3 +104,17 @@ io.on("connection", (socket) => {
 
 const PORT = Number(process.env.PORT) || 3000;
 server.listen(PORT, "0.0.0.0", () => console.log(`Listening on ${PORT}`));
+
+// Node is PID 1 in the container: without handlers the kernel ignores SIGTERM
+// and `docker stop` kills the process after 10 s, in the middle of a
+// transaction. io.close() also closes the HTTP server.
+const shutdown = createShutdown({
+  stopTimers: stopAutoClose,
+  closeServer: (done) => {
+    void io.close(() => done());
+  },
+  closePool: () => pool.end(),
+  exit: (code) => process.exit(code),
+});
+process.on("SIGTERM", () => shutdown("SIGTERM"));
+process.on("SIGINT", () => shutdown("SIGINT"));

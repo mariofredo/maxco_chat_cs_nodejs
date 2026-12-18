@@ -155,3 +155,7 @@ deploy/maxco-chat-cs_*.tar.sha256
 
 # sesi brainstorming visual (superpowers)
 .superpowers/
+
+# Database dumps written by deploy/run-sql.sh
+backup-*.sql
+*.sql.gz

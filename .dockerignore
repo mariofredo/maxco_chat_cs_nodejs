@@ -19,3 +19,7 @@ sql
 deploy
 Dockerfile
 dockerfile
+
+# Database dumps written by deploy/run-sql.sh
+backup-*.sql
+*.sql.gz

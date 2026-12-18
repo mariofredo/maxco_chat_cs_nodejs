@@ -14,6 +14,8 @@ import { mountApi } from "./routes/mountApi.js";
 import { finalErrorHandler, jsonBodyErrorHandler } from "./middleware/bodyErrors.js";
 import { runAutoClose } from "./services/autoCloseService.js";
 import { startNonOverlappingInterval } from "./utils/interval.js";
+import { createShutdown } from "./utils/shutdown.js";
+import { pool } from "./config/db.js";
 import {
   parseAllowedOrigins,
   invalidOriginEntries,
@@ -90,7 +92,7 @@ setIO(io);
 
 // Closes idle Customer Support chats (list_chat_config.auto_close_minutes,
 // 0 = off). One pass per minute, never two at once.
-startNonOverlappingInterval(runAutoClose, 60_000);
+const stopAutoClose = startNonOverlappingInterval(runAutoClose, 60_000);
 
 // pasang handler socket
 io.on("connection", (socket) => {
@@ -102,3 +104,17 @@ io.on("connection", (socket) => {
 
 const PORT = Number(process.env.PORT) || 3000;
 server.listen(PORT, "0.0.0.0", () => console.log(`Listening on ${PORT}`));
+
+// Node is PID 1 in the container: without handlers the kernel ignores SIGTERM
+// and `docker stop` kills the process after 10 s, in the middle of a
+// transaction. io.close() also closes the HTTP server.
+const shutdown = createShutdown({
+  stopTimers: stopAutoClose,
+  closeServer: (done) => {
+    void io.close(() => done());
+  },
+  closePool: () => pool.end(),
+  exit: (code) => process.exit(code),
+});
+process.on("SIGTERM", () => shutdown("SIGTERM"));
+process.on("SIGINT", () => shutdown("SIGINT"));

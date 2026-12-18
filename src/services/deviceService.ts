@@ -8,6 +8,14 @@ export type DeviceRow = RowDataPacket & {
   platform: string;
 };
 
+/** A user keeps at most this many devices; the newest ones win. */
+export const MAX_DEVICES_PER_USER = 10;
+
+/** "ios" in any case is ios; anything else (including nothing) is android. */
+export function normalizePlatform(platform: string): "android" | "ios" {
+  return platform.trim().toLowerCase() === "ios" ? "ios" : "android";
+}
+
 /**
  * Simpan FCM token device milik user client.
  * Token yang sama selalu dipindahkan ke user terakhir yang login, sehingga
@@ -24,7 +32,18 @@ export async function registerDevice(
   await pool.query(
     `INSERT INTO list_user_devices (user_id, fcm_token, platform, created_at, updated_at)
      VALUES (?, ?, ?, NOW(), NOW())`,
-    [userId, token, platform]
+    [userId, token, normalizePlatform(platform)]
+  );
+  // Older devices of the same user beyond the newest MAX_DEVICES_PER_USER go.
+  await pool.query(
+    `DELETE FROM list_user_devices
+     WHERE user_id = ? AND id NOT IN (
+       SELECT id FROM (
+         SELECT id FROM list_user_devices WHERE user_id = ?
+         ORDER BY updated_at DESC, id DESC LIMIT ?
+       ) AS keep
+     )`,
+    [userId, userId, MAX_DEVICES_PER_USER]
   );
 }
 
@@ -38,8 +57,8 @@ export async function unregisterDevice(userId: string, token: string) {
 
 export async function getUserDevices(userId: string): Promise<DeviceRow[]> {
   const [rows] = await pool.query<RowDataPacket[]>(
-    "SELECT * FROM list_user_devices WHERE user_id = ? ORDER BY updated_at DESC",
-    [userId]
+    "SELECT * FROM list_user_devices WHERE user_id = ? ORDER BY updated_at DESC, id DESC LIMIT ?",
+    [userId, MAX_DEVICES_PER_USER]
   );
   return rows as DeviceRow[];
 }

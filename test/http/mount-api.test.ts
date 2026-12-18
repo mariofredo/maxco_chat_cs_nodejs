@@ -128,3 +128,22 @@ test("jsonBodyErrorHandler passes other errors on", () => {
   });
   assert.ok(passed instanceof Error);
 });
+
+// Express matches routes without regard to case or a trailing slash, so the
+// upload must too: it would otherwise get the 1 MB parser and answer 413.
+test("the upload route is recognised with a trailing slash and in any case", async () => {
+  for (const path of [UPLOAD_FULL_PATH + "/", UPLOAD_FULL_PATH.toUpperCase(), UPLOAD_FULL_PATH + "?x=1"]) {
+    const res = await post(path, BIG, "k");
+    assert.equal(res.status, 200, path);
+  }
+});
+
+test("jsonBodyErrorHandler treats those spellings of the upload path as the upload", () => {
+  for (const path of [UPLOAD_FULL_PATH + "/", UPLOAD_FULL_PATH.toUpperCase()]) {
+    const { res, sent } = fakeRes();
+    jsonBodyErrorHandler({ type: "entity.too.large" }, { path } as Request, res, () => {
+      assert.fail("next must not be called");
+    });
+    assert.equal(sent.body.reason, "file_too_large", path);
+  }
+});

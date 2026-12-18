@@ -192,7 +192,7 @@ export async function updateChatStatus(chatId: string, status: 'active' | 'pendi
 
 export async function assignAdminToChat(chatId: string, adminId: string, adminName: string) {
   const [result] = await pool.query<ResultSetHeader>(
-    "UPDATE list_chats SET admin_id = ?, admin_name = ?, status = 'active' WHERE id = ?",
+    "UPDATE list_chats SET admin_id = ?, admin_name = ?, status = 'active' WHERE id = ? AND status <> 'closed'",
     [adminId, adminName, chatId]
   );
   return result.affectedRows > 0;

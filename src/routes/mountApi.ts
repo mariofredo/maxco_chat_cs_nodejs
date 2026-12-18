@@ -11,12 +11,17 @@ export const DEFAULT_JSON_LIMIT = "1mb";
 export const UPLOAD_JSON_LIMIT = "72mb";
 export const UPLOAD_FULL_PATH = "/api/chats/crm/chat/upload";
 
+/** Express routes ignore case and a trailing slash, so the upload route must too. */
+export function isUploadPath(fullPath: string): boolean {
+  return fullPath.toLowerCase().replace(/\/+$/, "") === UPLOAD_FULL_PATH;
+}
+
 const defaultJson = express.json({ limit: DEFAULT_JSON_LIMIT });
 const uploadJson = express.json({ limit: UPLOAD_JSON_LIMIT });
 
-/** The big parser only for the upload; `req.path` is relative to the mount (/api/chats). */
+/** The big parser only for the upload; `req.path` is relative to the mount, so the mount is put back. */
 function jsonByRoute(req: Request, res: Response, next: NextFunction): void {
-  const parser = req.method === "POST" && req.path === "/crm/chat/upload" ? uploadJson : defaultJson;
+  const parser = req.method === "POST" && isUploadPath(req.baseUrl + req.path) ? uploadJson : defaultJson;
   parser(req, res, next);
 }
 

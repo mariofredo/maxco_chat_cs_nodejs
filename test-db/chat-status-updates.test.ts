@@ -25,3 +25,15 @@ describe("chat status updates", { skip: !hasDb && "MYSQLDATABASE not set" }, () 
     assert.equal((await getChat(id)).status, "closed");
   });
 });
+
+describe("a closed chat stays closed", { skip: !hasDb && "MYSQLDATABASE not set" }, () => {
+  before(cleanupTestChats);
+  after(cleanupTestChats);
+
+  test("assignAdminToChat does not reopen a closed chat", async () => {
+    const id = await insertChat({ tag: "upd-closed", status: "closed", closedMinutesAgo: 5 });
+    assert.equal(await assignAdminToChat(String(id), "adm1", "Agent"), false);
+    const chat = await getChat(id);
+    assert.deepEqual([chat.status, chat.admin_id], ["closed", null]);
+  });
+});

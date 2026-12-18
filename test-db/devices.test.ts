@@ -2,6 +2,7 @@
 // and one bad batch used to stop the push for that user for good).
 import { after, before, beforeEach, describe, test } from "node:test";
 import assert from "node:assert/strict";
+import type { RowDataPacket } from "mysql2";
 import { pool } from "../src/config/db.js";
 import { getUserDevices, registerDevice } from "../src/services/deviceService.js";
 import { hasDb } from "./helpers.js";
@@ -20,6 +21,12 @@ describe("device registration", { skip: !hasDb && "MYSQLDATABASE not set" }, () 
     for (let i = 1; i <= 12; i++) {
       await registerDevice(USER, `test-awc-token-${i}`, "android");
     }
+    // Count the rows themselves: getUserDevices has its own LIMIT 10 and would hide a missing eviction.
+    const [rows] = await pool.query<RowDataPacket[]>(
+      "SELECT COUNT(*) AS n FROM list_user_devices WHERE user_id = ?",
+      [USER],
+    );
+    assert.equal(rows[0]?.n, 10);
     const devices = await getUserDevices(USER);
     assert.equal(devices.length, 10);
     const tokens = devices.map((d) => d.fcm_token).sort();

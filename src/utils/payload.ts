@@ -36,6 +36,18 @@ export function boundedString(value: unknown, max: number): string | null {
 }
 
 /**
+ * An id the client may send as a string or as a number (user and admin ids):
+ * a short string, or a safe positive integer, as a string.
+ */
+export function boundedId(value: unknown, max: number): string | null {
+  if (typeof value === "number") {
+    const id = idString(value);
+    return id !== null && id.length <= max ? id : null;
+  }
+  return boundedString(value, max);
+}
+
+/**
  * `req.body` when it is a plain object; Express 5 leaves it undefined without a
  * JSON body. Values stay `any`, as `req.body` was: the controllers validate them.
  */

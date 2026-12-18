@@ -64,3 +64,33 @@ test("when headers are already sent the error is handed to Express", () => {
   assert.equal(passed, err);
   assert.equal(statusCalled, false);
 });
+
+test("malformed JSON from a client is a 400 JSON, not a 500", async () => {
+  const res = await fetch(`${base}/api/chats/anything`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: '{"a":',
+  });
+  assert.equal(res.status, 400);
+  const body = (await res.json()) as { success: boolean; message: string };
+  assert.equal(body.success, false);
+  assert.equal(typeof body.message, "string");
+});
+
+test("an error that carries a 4xx status keeps it", () => {
+  const sent: { status?: number; body?: unknown } = {};
+  const res = {
+    headersSent: false,
+    status(code: number) {
+      sent.status = code;
+      return res;
+    },
+    json(body: unknown) {
+      sent.body = body;
+      return res;
+    },
+  };
+  finalErrorHandler(Object.assign(new Error("nope"), { status: 415 }), {} as Request, res as unknown as Response, (() => {}) as NextFunction);
+  assert.equal(sent.status, 415);
+  assert.equal((sent.body as { success: boolean }).success, false);
+});

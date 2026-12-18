@@ -72,3 +72,10 @@ test("send_message with no payload or null resolves without throwing", async () 
     await handlers.send_message!(payload);
   }
 });
+
+// Clients send ids as numbers or strings; both were accepted before the guards.
+test("join_user joins user_<id> for a numeric userId too", async () => {
+  const { handlers, joined } = setup();
+  await handlers.join_user!({ userId: 100063 });
+  assert.deepEqual([...joined], ["user_100063"]);
+});

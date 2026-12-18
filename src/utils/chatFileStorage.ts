@@ -38,14 +38,24 @@ export class FileUploadError extends Error {
   }
 }
 
+/** Longest stored file name; the file system stops at 255 bytes and the timestamp prefix takes some. */
+const MAX_FILE_NAME_LENGTH = 120;
+/** Longest extension kept when a name is cut, the dot included. */
+const MAX_EXTENSION_LENGTH = 10;
+
 /**
  * The file name without any path, limited to [A-Za-z0-9._-], so a name like
- * "../x" cannot write outside the upload folder.
+ * "../x" cannot write outside the upload folder, and to 120 characters: a
+ * longer name is cut in its base, keeping its extension.
  */
 export function safeFileName(fileName: string): string {
   const base = String(fileName ?? "").split(/[\\/]/).pop() ?? "";
-  const cleaned = base.replace(/[^A-Za-z0-9._-]/g, "_");
-  return cleaned || "file";
+  const cleaned = base.replace(/[^A-Za-z0-9._-]/g, "_") || "file";
+  if (cleaned.length <= MAX_FILE_NAME_LENGTH) return cleaned;
+  const dot = cleaned.lastIndexOf(".");
+  if (dot <= 0) return cleaned.slice(0, MAX_FILE_NAME_LENGTH);
+  const extension = cleaned.slice(dot, dot + MAX_EXTENSION_LENGTH);
+  return cleaned.slice(0, Math.min(dot, MAX_FILE_NAME_LENGTH - extension.length)) + extension;
 }
 
 /**

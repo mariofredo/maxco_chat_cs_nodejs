@@ -1,4 +1,4 @@
-import express, { type Express, type NextFunction, type Request, type Response, type Router } from "express";
+import express, { type Express, type NextFunction, type Request, type RequestHandler, type Response, type Router } from "express";
 import { requireApiKey } from "../middleware/apiKey.js";
 
 /** Body limit of every API route except the upload. */
@@ -18,6 +18,18 @@ const uploadJson = express.json({ limit: UPLOAD_JSON_LIMIT });
 function jsonByRoute(req: Request, res: Response, next: NextFunction): void {
   const parser = req.method === "POST" && req.path === "/crm/chat/upload" ? uploadJson : defaultJson;
   parser(req, res, next);
+}
+
+/**
+ * Uploaded chat files. `nosniff` keeps a browser from treating a file as
+ * another type than the one declared by its extension.
+ */
+export function uploadsStatic(root = "uploads"): RequestHandler {
+  return express.static(root, {
+    setHeaders(res) {
+      res.setHeader("X-Content-Type-Options", "nosniff");
+    },
+  });
 }
 
 /**

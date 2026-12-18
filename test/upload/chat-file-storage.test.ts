@@ -69,3 +69,26 @@ test("safeFileName strips paths and odd characters", () => {
   assert.equal(safeFileName("my photo (1).jpg"), "my_photo__1_.jpg");
   assert.equal(safeFileName("/"), "file");
 });
+
+// A stored name longer than the file system allows (255 bytes) fails the write
+// with ENAMETOOLONG; the timestamp prefix also takes room, so names stop at 120.
+test("safeFileName cuts a long name to 120 characters and keeps the extension", () => {
+  const name = safeFileName("a".repeat(300) + ".png");
+  assert.equal(name.length, 120);
+  assert.ok(name.endsWith(".png"));
+});
+
+test("safeFileName cuts a long name without an extension to 120 characters", () => {
+  assert.equal(safeFileName("a".repeat(300)).length, 120);
+});
+
+test("safeFileName keeps at most 10 characters of a very long extension", () => {
+  assert.equal(safeFileName("a." + "b".repeat(200)), "a.bbbbbbbbb");
+  assert.equal(safeFileName("report.pdf"), "report.pdf");
+});
+
+test("a 300-character .png name is accepted and stored under a 120-character name", () => {
+  const { safeName } = validateUpload("a".repeat(300) + ".png", b64(3));
+  assert.equal(safeName.length, 120);
+  assert.ok(safeName.endsWith(".png"));
+});

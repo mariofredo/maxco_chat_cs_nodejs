@@ -10,7 +10,7 @@ import { registerPresenceSocket } from "./sockets/presenceSocket.js";
 import { registerTypingSocket } from "./sockets/typingSocket.js";
 import { setIO } from "./sockets/io.js";
 import { requireSocketApiKey } from "./middleware/apiKey.js";
-import { mountApi } from "./routes/mountApi.js";
+import { mountApi, uploadsStatic } from "./routes/mountApi.js";
 import { finalErrorHandler, jsonBodyErrorHandler } from "./middleware/bodyErrors.js";
 import { runAutoClose } from "./services/autoCloseService.js";
 import { startNonOverlappingInterval } from "./utils/interval.js";
@@ -68,7 +68,7 @@ app.get("/healthz", (_req, res) => {
 // CRM code.
 mountApi(app, { chatRoutes, clientRoutes });
 // app.use("/api/messages", messageRoutes);
-app.use("/uploads", express.static("uploads"));
+app.use("/uploads", uploadsStatic());
 // A body over its limit answers JSON 413: file_too_large on the upload route,
 // body_too_large anywhere else.
 app.use(jsonBodyErrorHandler);

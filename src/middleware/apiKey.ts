@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import type { Request, Response, NextFunction } from "express";
 import type { Socket } from "socket.io";
 
@@ -43,7 +44,7 @@ export function requireApiKey(
     bearerToken(req.get("authorization")) ??
     req.query.api_key;
 
-  if (typeof supplied === "string" && timingSafeEqual(supplied, expected)) {
+  if (typeof supplied === "string" && secretsEqual(supplied, expected)) {
     next();
     return;
   }
@@ -80,7 +81,7 @@ export function requireAdminKey(
   }
 
   const supplied = req.get(HEADER_ADMIN_KEY);
-  if (typeof supplied === "string" && timingSafeEqual(supplied, expected)) {
+  if (typeof supplied === "string" && secretsEqual(supplied, expected)) {
     next();
     return;
   }
@@ -123,7 +124,7 @@ export function requireSocketApiKey(
     asString(socket.handshake.query.apiKey) ??
     socket.handshake.headers["x-api-key"];
 
-  if (typeof supplied === "string" && timingSafeEqual(supplied, expected)) {
+  if (typeof supplied === "string" && secretsEqual(supplied, expected)) {
     next();
     return;
   }
@@ -144,17 +145,12 @@ function bearerToken(auth: string | undefined): string | undefined {
 }
 
 /**
- * Perbandingan konstan-waktu supaya tidak bocor timing info.
- * Panjang disamakan dulu dengan hash pendek agar tidak early-return
- * berdasarkan panjang string.
+ * Perbandingan konstan-waktu. Both values are hashed with SHA-256 first, so the
+ * two buffers always have the same length and the comparison never returns
+ * early (nor leaks the length of the real key).
  */
-function timingSafeEqual(a: string, b: string): boolean {
-  if (a.length !== b.length) {
-    return false;
-  }
-  let result = 0;
-  for (let i = 0; i < a.length; i++) {
-    result |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  }
-  return result === 0;
+function secretsEqual(supplied: string, expected: string): boolean {
+  const a = crypto.createHash("sha256").update(supplied, "utf8").digest();
+  const b = crypto.createHash("sha256").update(expected, "utf8").digest();
+  return crypto.timingSafeEqual(a, b);
 }

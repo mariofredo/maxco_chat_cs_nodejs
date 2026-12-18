@@ -41,7 +41,8 @@ test("a closed ticket keeps its send_message_error payload", () => {
 test("oversized body becomes a JSON 413", () => {
   const { res, sent } = fakeRes();
   let nextCalled = false;
-  jsonBodyErrorHandler({ type: "entity.too.large" }, {} as Request, res, () => {
+  // The upload route is the only one with a body limit above 1 MB.
+  jsonBodyErrorHandler({ type: "entity.too.large" }, { path: "/api/chats/crm/chat/upload" } as Request, res, () => {
     nextCalled = true;
   });
   assert.equal(sent.status, 413);

@@ -9,7 +9,8 @@ import { registerChatSocket } from "./sockets/chatSocket.js";
 import { registerPresenceSocket } from "./sockets/presenceSocket.js";
 import { registerTypingSocket } from "./sockets/typingSocket.js";
 import { setIO } from "./sockets/io.js";
-import { requireApiKey, requireSocketApiKey } from "./middleware/apiKey.js";
+import { requireSocketApiKey } from "./middleware/apiKey.js";
+import { mountApi } from "./routes/mountApi.js";
 import { jsonBodyErrorHandler } from "./middleware/bodyErrors.js";
 import { runAutoClose } from "./services/autoCloseService.js";
 import { startNonOverlappingInterval } from "./utils/interval.js";
@@ -48,12 +49,7 @@ if (allowedOrigins === null) {
 
 // middleware urutannya harus rapi
 app.use(cors(expressCorsOptions(allowedOrigins)));
-// Base64 uploads: a 50 MB file (MAX_UPLOAD_BYTES) is about 67 MB of base64,
-// so the body limit leaves room for it plus the JSON around it. The real
-// 50 MB check is in saveChatFile.
-const BODY_LIMIT = "72mb";
-app.use(express.json({ limit: BODY_LIMIT }));
-app.use(express.urlencoded({ extended: true, limit: BODY_LIMIT }));
+// Body parsers are mounted per route inside mountApi, after the API key check.
 
 app.get("/", (_req, res) => {
   res.status(200).send("OK");
@@ -64,14 +60,15 @@ app.get("/healthz", (_req, res) => {
   res.status(200).json({ ok: true });
 });
 
-// routes REST — semua wajib API key (header X-API-Key)
-app.use("/api/chats", requireApiKey, chatRoutes);
-// Route KHUSUS app client (badge chat belum dibaca, dll.).
-// Dipisah dari /api/chats supaya perubahan client tidak menyentuh kode CRM.
-app.use("/api/client", requireApiKey, clientRoutes);
+// routes REST — semua wajib API key (header X-API-Key), checked before any
+// body is read. /api/client is the route set for the app client (unread
+// badge, ...), kept apart from /api/chats so client changes never touch the
+// CRM code.
+mountApi(app, { chatRoutes, clientRoutes });
 // app.use("/api/messages", messageRoutes);
 app.use("/uploads", express.static("uploads"));
-// A body over BODY_LIMIT answers JSON 413 (reason file_too_large).
+// A body over its limit answers JSON 413: file_too_large on the upload route,
+// body_too_large anywhere else.
 app.use(jsonBodyErrorHandler);
 
 

@@ -1,5 +1,6 @@
 import { pool } from "../config/db.js";
 import type { RowDataPacket } from "mysql2";
+import { clampPage, clampPageSize } from "../utils/paging.js";
 
 export type ClientChatUnread = {
   chatId: string;
@@ -90,8 +91,8 @@ export async function fetchSupportThread(
   page: number = 1,
   pageSize: number = 50,
 ): Promise<SupportThreadPage> {
-  const limit = Math.max(1, Math.floor(Number(pageSize)) || 50);
-  const currentPage = Math.max(1, Math.floor(Number(page)) || 1);
+  const limit = clampPageSize(pageSize, 50);
+  const currentPage = clampPage(page);
   const offset = (currentPage - 1) * limit;
   const userChats =
     "SELECT id FROM list_chats WHERE user_id = ? AND category_id = ?";

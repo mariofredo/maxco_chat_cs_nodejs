@@ -110,8 +110,9 @@ Tests (unit, ephemeral port, stub routers, `CHAT_API_KEY` set):
 
 - Remove `error: error` from `createChat` (`chatController.ts:175`) and `createUserServiceChat` (`crmChatController.ts:284`). The `console.error` before it stays.
 - Every `req.body` read in `chatController.ts` and `crmChatController.ts` goes through `bodyOf(req)`, including the ones outside a `try`. Validation after that is unchanged, so missing fields behave as before.
-- New `finalErrorHandler` in `src/middleware/bodyErrors.ts`, mounted last in `app.ts`. It logs the error and answers `500 { success: false, message: "Internal server error" }`. If headers are already sent it calls `next(err)`.
+- New `finalErrorHandler` in `src/middleware/bodyErrors.ts`, mounted last in `app.ts`. It logs the error and answers `500 { success: false, message: "Internal server error" }`. An error that carries a 4xx `status` or `statusCode` (malformed JSON from a client) keeps that status and answers `{ success: false, message }` with the error's own message when `err.expose` is true, otherwise `"Bad request"`. If headers are already sent it calls `next(err)`.
 - The `!chatId && !userId` guards are not changed.
+- The socket events `close_chat` and `assigned_admin_chat` echo the ids exactly as the client sent them. `join_user`, `join_chat` and the `assigned_admin_chat` admin id accept a string or a safe positive integer, as before. `assignAdminToChat` now adds `AND status <> 'closed'` so a late event cannot reopen a closed chat (before the `updated_at` fix the statement always failed, so it never wrote at all).
 
 Tests: a mysql2-style error with `sql`, `sqlMessage`, `code` thrown from the service must not appear in the 500 body of either controller. A POST with no `Content-Type` to each of the affected handlers answers its normal 400 (or 200 where it did) and not an HTML error page.
 

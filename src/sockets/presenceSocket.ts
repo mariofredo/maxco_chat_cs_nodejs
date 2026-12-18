@@ -7,6 +7,7 @@ import {
 } from "../services/presenceService.js";
 import { getPresence } from "../services/presenceRuntime.js";
 import { parseTeams } from "../utils/presenceInput.js";
+import { boundedString } from "../utils/payload.js";
 
 export type PresenceSocket = Pick<Socket, "id" | "on" | "emit" | "join" | "leave">;
 
@@ -18,10 +19,11 @@ function field(payload: unknown, key: string): unknown {
 }
 
 /** The trimmed string, or null when the value is not a non-blank string. */
+/** Ids are relayed to every CRM agent: capped at 100 characters (the column size). */
+const MAX_ID_LENGTH = 100;
+
 function nonEmptyString(value: unknown): string | null {
-  if (typeof value !== "string") return null;
-  const trimmed = value.trim();
-  return trimmed === "" ? null : trimmed;
+  return boundedString(value, MAX_ID_LENGTH);
 }
 
 /** Teams of a subscribe/unsubscribe payload; all teams when none are valid. */

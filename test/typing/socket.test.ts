@@ -94,3 +94,20 @@ test("ignores malformed payloads without throwing", () => {
   }
   assert.equal(recorded.length, 0);
 });
+
+// Typing is relayed to everyone in the room, so its strings are capped at 100 characters.
+test("a senderId or chatId over 100 characters is ignored", () => {
+  const { handlers, rooms, recorded } = setup();
+  rooms.add("chat_7");
+  rooms.add(`chat_${"7".repeat(101)}`);
+  handlers.typing!({ chatId: 7, isTyping: true, senderId: "a".repeat(101), senderType: "admin" });
+  handlers.typing!({ chatId: "7".repeat(101), isTyping: true, senderId: "a1", senderType: "admin" });
+  assert.deepEqual(recorded, []);
+});
+
+test("a senderName over 100 characters is cut to 100", () => {
+  const { handlers, rooms, recorded } = setup();
+  rooms.add("chat_7");
+  handlers.typing!({ chatId: 7, isTyping: true, senderId: "a1", senderType: "admin", senderName: "n".repeat(150) });
+  assert.equal((recorded[0]!.payload as { senderName: string }).senderName, "n".repeat(100));
+});

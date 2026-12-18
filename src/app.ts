@@ -22,6 +22,13 @@ import {
 import path from "path";
 
 
+// Safety net only: a rejected promise nobody awaited is logged instead of
+// stopping the whole server (every socket, every open chat). The handlers
+// themselves still catch their own errors.
+process.on("unhandledRejection", (reason) => {
+  console.error("[unhandledRejection]", reason);
+});
+
 const app = express();
 
 // Websites allowed to call the API from a browser (env CORS_ALLOWED_ORIGINS).

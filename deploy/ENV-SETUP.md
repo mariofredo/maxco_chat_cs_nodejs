@@ -57,7 +57,7 @@ Rules for the file:
 | `MYSQLDATABASE` | yes | `maxco_chat_im` | Database name |
 | `PORT` | no | `3000` | Port inside the container; leave as is |
 | `APP_PORT` | no | `3000` | Port opened on this server (§4.2) |
-| `APP_IMAGE` | no | `maxco-chat-cs:1.1.6` | Must match the image you load (§4.2) |
+| `APP_IMAGE` | no | `maxco-chat-cs:1.1.7` | Must match the image you load (§4.2) |
 | `CHAT_API_KEY` | strongly recommended | empty | 64-character random key (§4.3) |
 | `CHAT_ADMIN_API_KEY` | for saving CS hours | empty | 64-character random key (§4.4) |
 | `CORS_ALLOWED_ORIGINS` | no | empty | Websites allowed to call the API from a browser (§4.5); empty = all |
@@ -113,7 +113,7 @@ DRY_RUN=1 ./run-sql.sh sql/15_dbchanges_202612111000.sql
   docker images maxco-chat-cs
   ```
 
-  For this package the tag is `maxco-chat-cs:1.1.6`.
+  For this package the tag is `maxco-chat-cs:1.1.7`.
 
 ### 4.3 API key (`CHAT_API_KEY`)
 

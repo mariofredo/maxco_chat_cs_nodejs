@@ -97,22 +97,53 @@ export async function saveChatFile(fileName: string, fileDataBase64: string) {
   return writeChatFile(safeName, data, fileName);
 }
 
+/** Control characters and the invisible bidi marks that can flip how a name reads (U+202E and friends). */
+const DISPLAY_NAME_STRIP = /[\u0000-\u001F\u007F-\u009F\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g;
+
+/**
+ * The name shown in the chat bubble: the name the client sent, minus control
+ * characters and bidi overrides, so "receipt_<U+202E>fdp.exe.pdf" cannot pose
+ * as a PDF. Other Unicode stays. `fallback` is used when nothing is left.
+ */
+export function sanitizeDisplayFileName(raw: unknown, fallback: string): string {
+  const cleaned = String(raw ?? "").replace(DISPLAY_NAME_STRIP, "");
+  return cleaned.length > 0 ? cleaned : fallback;
+}
+
+/** How many names are tried when files with the same name land in the same millisecond. */
+const MAX_NAME_ATTEMPTS = 100;
+
 /**
  * Stores a file that validateUpload already accepted, as
- * uploads/chat/<timestamp>_<safeName>. `originalName` goes to the metadata.
+ * <uploadDir>/<timestamp>_<safeName>. The file is created exclusively: when
+ * that name is taken (same name in the same millisecond) the next free
+ * <timestamp>_<n>_<safeName> is used, so a file is never overwritten.
+ * `originalName` goes to the metadata as a display name.
  */
-export async function writeChatFile(safeName: string, data: Buffer, originalName: string) {
-  const fileName = originalName;
-  const uploadDir = "uploads/chat";
+export async function writeChatFile(
+  safeName: string,
+  data: Buffer,
+  originalName: string,
+  uploadDir: string = "uploads/chat",
+) {
   await fs.promises.mkdir(uploadDir, { recursive: true });
-  const filePath = `${uploadDir}/${Date.now()}_${safeName}`;
-  await fs.promises.writeFile(filePath, data);
-
-  return {
-    contentUrl: filePath,
-    metadata: {
-      fileName,
-      size: data.length
+  const stamp = Date.now();
+  for (let attempt = 0; attempt < MAX_NAME_ATTEMPTS; attempt++) {
+    const name = attempt === 0 ? `${stamp}_${safeName}` : `${stamp}_${attempt}_${safeName}`;
+    const filePath = `${uploadDir}/${name}`;
+    try {
+      await fs.promises.writeFile(filePath, data, { flag: "wx" });
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === "EEXIST") continue;
+      throw err;
     }
-  };
+    return {
+      contentUrl: filePath,
+      metadata: {
+        fileName: sanitizeDisplayFileName(originalName, safeName),
+        size: data.length,
+      },
+    };
+  }
+  throw new Error("Could not find a free file name");
 }

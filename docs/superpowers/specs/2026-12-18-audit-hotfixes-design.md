@@ -51,7 +51,7 @@ Non-goals:
 | SEC-13 `error: error`, unguarded `req.body`, dead `&&` guard | Real. The `&&` guard is wrong, but fixing it turns a silent 200 into a 400. | Leak and body fixes (4.3). The `&&` guard is a follow-up |
 | SEC-14 compose and container hardening | SIGTERM handling is real. Compose items change the partner kit (loopback bind, root password, TLS). | SIGTERM fix (4.6). Rest is a follow-up |
 | SEC-15 logging and `localStorage` in `test.html` | Real, low. Logging a whole `send_message` includes base64 files. | Logging fix (4.1). `test.html` is a follow-up |
-| SEC-16 `Math.random`, CRM ticket race, `updated_at` | `Math.random` is real. The race is real but needs its own design. `updated_at`: `deploy/schema.sql` and migrations give `list_chats` no such column. | `randomInt` fix (4.5). `updated_at` fix is conditional (4.5). Race is a follow-up |
+| SEC-16 `Math.random`, CRM ticket race, `updated_at` | `Math.random` is real. The race is real but needs its own design. `updated_at`: `deploy/schema.sql` and migrations give `list_chats` no such column. Confirmed on 2026-12-18 with a DB test: both updates fail with `ER_BAD_FIELD_ERROR`, so `assigned_admin_chat` and `PUT` status never worked. | `randomInt` fix and `updated_at` fix (4.5). Race is a follow-up |
 
 Report section 3 (supply chain and deploy):
 
@@ -152,7 +152,7 @@ Tests: paging helper table test (NaN, 0, -1, 1.5, `1e300`, `"abc"`, 5000, `"20"`
 
 Each needs a client, CRM or partner change, or its own design:
 
-1. Per-user tokens and roles (SEC-01), device-token ownership, admin-only CRM routes.
+1. Per-user tokens and roles (SEC-01), device-token ownership, admin-only CRM routes. Until then, anyone holding the shared key can register tokens for any `userId`. The 10-device cap (4.4) bounds that, but it also lets such a caller push a victim's real tokens out with 10 junk registrations until the victim's app registers again. Before the cap the same caller could add tokens without limit, and past 500 tokens stop the push for that user altogether, so the cap is the smaller risk, not a new one.
 2. Authenticated or signed `/uploads` (SEC-04).
 3. `chat_room_created` scoped to a CRM room (SEC-07). The CRM must join that room first, so ship both sides together, or emit to both for a transition.
 4. Fail-closed when `CHAT_API_KEY` is unset in production, drop `?api_key=` (SEC-06), `check-endpoints.sh` exit code.

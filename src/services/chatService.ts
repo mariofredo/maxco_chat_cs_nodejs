@@ -184,7 +184,7 @@ export async function getChatById(chatId: string) {
 
 export async function updateChatStatus(chatId: string, status: 'active' | 'pending' | 'closed') {
   const [result] = await pool.query<ResultSetHeader>(
-    "UPDATE list_chats SET status = ?, updated_at = NOW() WHERE id = ?",
+    "UPDATE list_chats SET status = ? WHERE id = ?",
     [status, chatId]
   );
   return result.affectedRows > 0;
@@ -192,7 +192,7 @@ export async function updateChatStatus(chatId: string, status: 'active' | 'pendi
 
 export async function assignAdminToChat(chatId: string, adminId: string, adminName: string) {
   const [result] = await pool.query<ResultSetHeader>(
-    "UPDATE list_chats SET admin_id = ?, admin_name = ?, status = 'active', updated_at = NOW() WHERE id = ?",
+    "UPDATE list_chats SET admin_id = ?, admin_name = ?, status = 'active' WHERE id = ?",
     [adminId, adminName, chatId]
   );
   return result.affectedRows > 0;
